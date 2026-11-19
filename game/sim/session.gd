@@ -121,18 +121,25 @@ func remove_block(cell: Vector2i, by: KFPlayerSim = null) -> void:
 # ------------------------------------------------------------------ smart cursor
 func smart_dig_target(player: KFPlayerSim, aim: Vector2) -> Vector2i:
 	var dir: Vector2 = aim.normalized() if aim.length() > 0.35 else Vector2(player.facing, 0.0)
-	var heights: Array[float] = [-12.0, -3.0, -18.0] if absf(dir.y) < 0.5 else [-10.0]
+	# Horizontal aim casts rays at chest, feet and head height and takes the
+	# nearest diggable hit (ties prefer the earlier ray).
+	var heights: Array[float] = [-10.0]
+	if absf(dir.y) < 0.5:
+		heights = [-12.0, -3.0, -18.0]
+	var best: Vector2i = KFWorldGrid.cell_at(player.chest() + dir * 10.0)
+	var best_d: float = INF
 	for h: float in heights:
 		var origin: Vector2 = player.pos + Vector2(0.0, h)
 		var d: float = 4.0
-		while d <= DIG_REACH + 4.0:
+		while d <= DIG_REACH + 4.0 and d < best_d:
 			var cell: Vector2i = KFWorldGrid.cell_at(origin + dir * d)
 			if world.get_block(cell.x, cell.y) != KFBlocks.AIR:
 				if can_dig(player, cell) == Dig.OK:
-					return cell
+					best = cell
+					best_d = d
 				break
 			d += 2.0
-	return KFWorldGrid.cell_at(player.chest() + dir * 10.0)
+	return best
 
 
 func smart_place_target(player: KFPlayerSim, block: int, aim: Vector2) -> Vector2i:

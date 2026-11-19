@@ -74,6 +74,32 @@ func test_drag_line_places_each_cell_once() -> void:
 	eq(p.inventory["wood"], wood - 6, "three blocks paid once each")
 
 
+func test_smart_cursor_targets() -> void:
+	var s: KFSession = _session()
+	var p: KFPlayerSim = s.players[0]
+	var g: int = _ground(s)
+	eq(s.smart_dig_target(p, Vector2(0, 1)), Vector2i(40, g), "aiming down digs the block under the feet")
+	s.place_block(p, Vector2i(41, g - 2), KFBlocks.LADDER)
+	s.world.set_block(41, g - 2, KFBlocks.AIR)
+	s.world.set_block(41, g - 1, KFBlocks.DIRT)
+	eq(s.smart_dig_target(p, Vector2.ZERO), Vector2i(41, g - 1), "facing right digs the block in front")
+	s.world.set_block(41, g - 1, KFBlocks.AIR)
+	eq(s.smart_place_target(p, KFBlocks.WOOD_BLOCK, Vector2.ZERO), Vector2i(41, g - 1), "default placement builds a wall in front")
+	s.world.set_block(41, g, KFBlocks.AIR)
+	eq(s.smart_place_target(p, KFBlocks.WOOD_BLOCK, Vector2(0, 1)), Vector2i(41, g), "aiming down bridges the gap in front")
+
+
+func test_held_action_digs_down_through_the_ground() -> void:
+	var s: KFSession = _session()
+	var p: KFPlayerSim = s.players[0]
+	var g: int = _ground(s)
+	var it: KFIntent = KFIntent.new()
+	it.use_held = true
+	it.aim = Vector2(0, 1)
+	_tick(s, 180, it)
+	check(p.pos.y > g * KFBlocks.TILE + 16.0, "player dug at least two blocks down (feet at %.0f)" % p.pos.y)
+
+
 func test_felling_a_tree_removes_the_trunk_above() -> void:
 	var s: KFSession = _session()
 	var p: KFPlayerSim = s.players[0]

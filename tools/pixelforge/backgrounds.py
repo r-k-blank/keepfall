@@ -52,10 +52,12 @@ def mountains() -> Image.Image:
     img = Image.new("RGBA", (WIDTH, h), (0, 0, 0, 0))
     px = img.load()
     n1, n2, n3 = PeriodicNoise(11, WIDTH, 8), PeriodicNoise(12, WIDTH, 24), PeriodicNoise(13, WIDTH, 40)
-    tops = [int(78 - 52 * n1(x) - 14 * n2(x)) for x in range(WIDTH + 1)]
+    tops = [int(78 - 52 * n1(x) - 14 * n2(x)) for x in range(WIDTH)]
     for x in range(WIDTH):
         top = tops[x]
-        lit = top <= tops[x - 1]
+        # light from the left: slopes rising to the right are lit; compare a
+        # few pixels apart so single-pixel noise does not create stripes
+        lit = tops[(x + 3) % WIDTH] <= tops[(x - 3) % WIDTH]
         snowline = int(44 + 8 * n3(x))
         for y in range(max(0, top), h):
             if y < snowline:

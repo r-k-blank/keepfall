@@ -2,6 +2,8 @@
 
 Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Piatra și Apele” (puzzle hidraulic single-player). Documentele vechi rămân în `docs/` ca arhivă.
 
+**Progres (20.11.2026): Faza 0 e gata**, versiunea 0.1.0, verificată pe PC și pe emulator Android 16 (detalii în [CHANGELOG](../CHANGELOG.md)). Încă deschise din Faza 0: testul pe Galaxy J4+ (cere telefonul), CI pe GitHub (cere contul) și verificarea pluginurilor de plată și reclame (mutată la începutul Fazei 3, când sunt necesare). Urmează Faza 1: Knight, Archer, boți, Conquest 3v3 offline.
+
 **Deciziile proprietarului (19.11.2026):** pivot confirmat, numele îl alege Claude, Claude desenează arta, Claude face toată dezvoltarea, iar lumea trebuie să fie interesantă la nivel mondial (fără temă românească).
 
 ![Cadru de referință desenat prin cod](../art/concepts/keepfall-mockup-v1.png)
