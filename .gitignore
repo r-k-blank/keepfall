@@ -1,0 +1,8 @@
+.godot/
+.tools/
+builds/
+*.log
+*.tmp
+*.keystore
+*.jks
+export_credentials.cfg
