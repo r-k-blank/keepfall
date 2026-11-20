@@ -56,6 +56,15 @@ func test_world_touch_and_simultaneous_controls() -> void:
 	eq(r.joy_vector, Vector2.ZERO, "cancel clears the joystick")
 
 
+func test_left_handed_layout_mirrors_the_controls() -> void:
+	var r: KFTouchRouter = _router()
+	r.mirrored = true
+	check(r.action_center().x < SIZE.x * 0.5, "the action button moves left")
+	check(r.joystick_rest().x > SIZE.x * 0.5, "the joystick moves right")
+	eq(r.press(1, r.action_center()), KFTouchRouter.Owner.ACTION, "the mirrored action button works")
+	eq(r.press(2, Vector2(SIZE.x - 60, 180)), KFTouchRouter.Owner.JOYSTICK, "the joystick zone is on the right")
+
+
 func test_line_cells_are_contiguous() -> void:
 	var cells: Array[Vector2i] = KFTouchControls.cells_between(Vector2i(0, 0), Vector2i(5, 2))
 	eq(cells.back(), Vector2i(5, 2), "ends at the target")

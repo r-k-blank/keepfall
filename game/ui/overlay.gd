@@ -6,7 +6,7 @@ extends Control
 
 signal pressed(id: String)
 
-enum Screen { NONE, MENU, DEAD, PAUSE, RESULTS }
+enum Screen { NONE, MENU, DEAD, PAUSE, RESULTS, HELP }
 
 const UI_DIR: String = "res://game/assets/generated/ui/"
 const TEXT: Color = Color(0.98, 0.96, 0.9)
@@ -26,6 +26,7 @@ var version: String = ""
 ## A match is running: show the pause button when no screen is open.
 var in_match: bool = false
 var sound_on: bool = true
+var left_handed: bool = false
 ## One line under the title for network status and errors.
 var status: String = ""
 var profile: KFProfile
@@ -127,6 +128,7 @@ func _layout() -> void:
 			_add("difficulty", Rect2(cx - 50, y, 100, 16), "BOTS: " + String(KFBot.LEVELS[difficulty]["name"]))
 			_class_row(cx, y - 52.0)
 			_add("sound", Rect2(size.x - 62, size.y - 18, 58, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
+			_add("help", Rect2(4, size.y - 18, 70, 14), "HOW TO PLAY")
 		Screen.DEAD:
 			_class_row(cx, 100.0)
 			if in_match:
@@ -136,6 +138,9 @@ func _layout() -> void:
 			_add("respawn", Rect2(cx - 50, 122, 100, 16), "STUCK? RESPAWN")
 			_add("menu", Rect2(cx - 50, 144, 100, 16), "MAIN MENU")
 			_add("sound", Rect2(cx - 50, 166, 100, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
+			_add("hand", Rect2(cx - 50, 184, 100, 14), "LEFT-HANDED: " + ("ON" if left_handed else "OFF"))
+		Screen.HELP:
+			_add("help_back", Rect2(cx - 40, size.y - 22, 80, 16), "GOT IT", true)
 		Screen.RESULTS:
 			_add("again", Rect2(cx - 104, size.y - 30, 100, 20), "PLAY AGAIN", true)
 			_add("menu", Rect2(cx + 4, size.y - 30, 100, 20), "MAIN MENU")
@@ -168,6 +173,8 @@ func _draw() -> void:
 			_text_big("PAUSED", Vector2(size.x * 0.5, 60), 3, TEXT)
 		Screen.RESULTS:
 			_draw_results()
+		Screen.HELP:
+			_draw_help()
 	for id: String in _buttons:
 		_draw_button(id)
 
@@ -257,6 +264,33 @@ func hide_address_entry() -> void:
 
 func address_text() -> String:
 	return _address.text.strip_edges() if _address != null else ""
+
+
+## Three steps a stranger needs: build, break in, bring the flag home.
+func _draw_help() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.08, 0.82))
+	_text_big("HOW TO PLAY", Vector2(size.x * 0.5, 10), 2, GOLD)
+	var steps: Array = [
+		["1. BUILD", "90 SECONDS BEHIND A BARRIER.", "BUILDERS RAISE TOWERS, GATES, WALLS."],
+		["2. SIEGE", "BREAK THEIR GATE: CHARGED SLASHES,", "BOMBS, PICKAXES. ARROWS FROM AFAR."],
+		["3. CAPTURE", "GRAB THEIR FLAG, BRING IT TO YOURS.", "3 CAPTURES WIN. MORE KILLS BREAK TIES."],
+	]
+	var y: float = 34.0
+	for step: Array in steps:
+		KFPixelText.draw(self, String(step[0]), Vector2(roundf(size.x * 0.5 - 90), y), GOLD)
+		KFPixelText.draw(self, String(step[1]), Vector2(roundf(size.x * 0.5 - 90), y + 9), TEXT)
+		KFPixelText.draw(self, String(step[2]), Vector2(roundf(size.x * 0.5 - 90), y + 17), TEXT)
+		y += 30.0
+	var tips: Array = [
+		"KNIGHT: HOLD ATTACK TO CHARGE, SHIELD BLOCKS ARROWS",
+		"ARCHER: HOLD, DRAG TO AIM, RELEASE. TAP = AUTO-AIM",
+		"BUILDER: PICK A BLUEPRINT, TAP THE GROUND",
+		"TEAM DOORS LET ONLY YOUR TEAM THROUGH",
+		"JUMP AGAIN AGAINST A WALL TO CLIMB",
+	]
+	for tip: String in tips:
+		_text_center(tip, Vector2(size.x * 0.5, y), DIM)
+		y += 9.0
 
 
 func _draw_profile_panel() -> void:

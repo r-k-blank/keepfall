@@ -21,6 +21,8 @@ var slot_count: int = 5
 var hotbar_visible: bool = true
 var has_secondary: bool = true
 var has_special: bool = true
+## Left-handed layout: the joystick goes right, the buttons go left.
+var mirrored: bool = false
 ## While modal (menus, results) only registered buttons respond.
 var modal: bool = false
 ## Menu buttons: id -> Rect2 in UI coordinates.
@@ -42,28 +44,33 @@ var _world_released: bool = false
 var _selected: int = -1
 
 
+func _side(right_offset: float) -> float:
+	return right_offset if mirrored else ui_size.x - right_offset
+
+
 func action_center() -> Vector2:
-	return Vector2(ui_size.x - 30.0, ui_size.y - 34.0)
+	return Vector2(_side(30.0), ui_size.y - 34.0)
 
 
 func jump_center() -> Vector2:
-	return Vector2(ui_size.x - 76.0, ui_size.y - 18.0)
+	return Vector2(_side(76.0), ui_size.y - 18.0)
 
 
 func secondary_center() -> Vector2:
-	return Vector2(ui_size.x - 76.0, ui_size.y - 54.0)
+	return Vector2(_side(76.0), ui_size.y - 54.0)
 
 
 func special_center() -> Vector2:
-	return Vector2(ui_size.x - 26.0, ui_size.y - 80.0)
+	return Vector2(_side(26.0), ui_size.y - 80.0)
 
 
 func joystick_rest() -> Vector2:
-	return Vector2(40.0, ui_size.y - 40.0)
+	return Vector2(ui_size.x - 40.0 if mirrored else 40.0, ui_size.y - 40.0)
 
 
 func in_joystick_zone(p: Vector2) -> bool:
-	return p.x < ui_size.x * 0.38 and p.y > ui_size.y * 0.32
+	var x_ok: bool = p.x > ui_size.x * 0.62 if mirrored else p.x < ui_size.x * 0.38
+	return x_ok and p.y > ui_size.y * 0.32
 
 
 func joystick_active() -> bool:

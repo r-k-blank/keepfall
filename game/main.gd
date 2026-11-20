@@ -90,7 +90,9 @@ func _ready() -> void:
 		_join_lan(String(_args["join"]) if _args["join"] is String else "")
 	else:
 		_start_attract()
-		if not _args.has("spectate"):
+		if _args.has("help"):
+			ui.overlay.show_screen(KFOverlay.Screen.HELP)
+		elif not _args.has("spectate"):
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 
 
@@ -251,6 +253,12 @@ func _on_overlay(id: String) -> void:
 		"sound":
 			audio.set_sound(not audio.sound_on)
 			ui.overlay.sound_on = audio.sound_on
+		"hand":
+			_set_left_handed(not ui.overlay.left_handed)
+		"help":
+			ui.overlay.show_screen(KFOverlay.Screen.HELP)
+		"help_back":
+			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 		"play":
 			_start_match(ui.overlay.chosen_class)
 		"again":
@@ -403,8 +411,23 @@ func _check_quality(delta: float) -> void:
 
 func _load_quality() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
-	if cfg.load(KFAudio.SETTINGS_PATH) == OK and bool(cfg.get_value("video", "low", false)):
+	if cfg.load(KFAudio.SETTINGS_PATH) != OK:
+		return
+	if bool(cfg.get_value("video", "low", false)):
 		_set_low_quality(true)
+	if bool(cfg.get_value("controls", "left_handed", false)):
+		_set_left_handed(true, false)
+
+
+func _set_left_handed(on: bool, save: bool = true) -> void:
+	ui.overlay.left_handed = on
+	ui.touch.router.mirrored = on
+	ui.touch.cancel_all()
+	if save:
+		var cfg: ConfigFile = ConfigFile.new()
+		cfg.load(KFAudio.SETTINGS_PATH)
+		cfg.set_value("controls", "left_handed", on)
+		cfg.save(KFAudio.SETTINGS_PATH)
 
 
 func _set_low_quality(on: bool) -> void:
