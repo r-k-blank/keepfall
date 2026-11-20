@@ -145,6 +145,13 @@ func _decide() -> void:
 	var own: int = p.team
 	var enemy: int = 1 - own
 	var dir: int = 1 if own == 0 else -1
+	if not m.has_flags:
+		for o: KFPlayerSim in s.players:
+			if o.team != own and o.alive:
+				_set_goal(KFNav.feet_cell(o), false)
+				return
+		_set_goal(KFNav.feet_cell(p), true)
+		return
 	if m.phase == KFConquest.Phase.BUILD:
 		if p.cls != KFClasses.BUILDER:
 			_set_goal(_ground_cell(m.stands[own].x + dir * 10), true)

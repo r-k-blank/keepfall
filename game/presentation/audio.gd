@@ -152,8 +152,10 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				play("flag_returned")
 			"flag_captured":
 				play("flag_captured")
-			"phase":
+			"phase", "round_start":
 				play("horn")
+			"round_won":
+				play("flag_captured" if int(e["team"]) == focus_team else "flag_returned")
 			"rush":
 				play("rush", at)
 			"respawned":

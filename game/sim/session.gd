@@ -53,6 +53,18 @@ func setup(seed_value: String) -> void:
 
 ## Conquest: symmetric map, two teams and flags. Players are added by the caller
 ## (see KFMatch) and spawned with spawn_all().
+## Duel: a small arena, two sides, best of three rounds.
+func setup_duel(seed_value: String, settings: Dictionary = {}) -> void:
+	world = KFWorldGrid.new()
+	var meta: Dictionary = KFMapGen.duel(world, seed_value)
+	seed_text = meta["seed"]
+	biome = String(meta.get("biome", "greenvale"))
+	_setup_structure()
+	mode = KFDuel.new()
+	mode.setup(self, meta, settings)
+	spawn = mode.spawn_point(0)
+
+
 func setup_conquest(seed_value: String, settings: Dictionary = {}) -> void:
 	world = KFWorldGrid.new()
 	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
@@ -100,6 +112,8 @@ func player_by_id(pid: int) -> KFPlayerSim:
 
 
 func respawn_point(p: KFPlayerSim) -> Vector2:
+	if mode is KFDuel:
+		return mode.spawn_point(p.team)
 	if mode != null:
 		var base: Vector2 = mode.spawn_point(p.team)
 		var lane: int = (p.id % 3) - 1

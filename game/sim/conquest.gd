@@ -38,6 +38,8 @@ var spawns: Array[Vector2] = []
 var stands: Array[Vector2i] = []
 var mid_x: float = 0.0
 var ground: int = 0
+## False for modes without flags (Duel): presentation and bots skip flag logic.
+var has_flags: bool = true
 
 
 func setup(owner: KFSession, meta: Dictionary, settings: Dictionary) -> void:
@@ -143,7 +145,7 @@ func step(dt: float) -> void:
 	elif phase == Phase.WAR and time_left <= 0.0:
 		_end(_leader())
 		return
-	if phase != Phase.WAR:
+	if phase != Phase.WAR or not has_flags:
 		return
 	for t: int in 2:
 		match flag_state[t]:

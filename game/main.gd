@@ -39,6 +39,7 @@ var _quality_time: float = 0.0
 var _quality_frames: int = 0
 var low_quality: bool = false
 var _rec_index: int = 0
+var _mode_name: String = "conquest"
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -86,7 +87,7 @@ func _ready() -> void:
 	elif _args.has("demo") or _args.has("sandbox"):
 		_start_sandbox()
 	elif _args.has("match"):
-		_start_match(ui.overlay.chosen_class, _args.has("host"))
+		_start_match(ui.overlay.chosen_class, _args.has("host"), "duel" if _args.has("duel") else "conquest")
 	elif _args.has("join"):
 		_start_attract()
 		_join_lan(String(_args["join"]) if _args["join"] is String else "")
@@ -113,10 +114,11 @@ func _start_attract() -> void:
 	_build_view()
 
 
-func _start_match(cls: int, lan_host: bool = false) -> void:
+func _start_match(cls: int, lan_host: bool = false, mode_name: String = "conquest") -> void:
 	_stop_network()
+	_mode_name = mode_name
 	game = KFMatch.new()
-	game.setup({"seed": String(_args.get("seed", "MATCH-%d" % (Time.get_ticks_msec() % 100000))), "team_size": 3,
+	game.setup({"mode": mode_name, "seed": String(_args.get("seed", "MATCH-%d" % (Time.get_ticks_msec() % 100000))), "team_size": 3,
 		"human_class": cls, "difficulty": ui.overlay.difficulty,
 		"build_time": float(_args.get("build-time", KFConquest.BUILD_TIME)),
 		"war_time": float(_args.get("war-time", KFConquest.WAR_TIME))})
@@ -267,11 +269,13 @@ func _on_overlay(id: String) -> void:
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 		"play":
 			_start_match(ui.overlay.chosen_class)
+		"duel":
+			_start_match(KFClasses.KNIGHT, false, "duel")
 		"again":
 			if state == State.CLIENT:
 				_on_overlay("menu")
 			else:
-				_start_match(ui.overlay.chosen_class, host != null)
+				_start_match(ui.overlay.chosen_class, host != null, _mode_name)
 		"host":
 			_start_match(ui.overlay.chosen_class, true)
 		"join":
@@ -372,7 +376,7 @@ func _process(delta: float) -> void:
 			_end_timer += delta
 			if _end_timer > 2.0 and ui.overlay.screen != KFOverlay.Screen.RESULTS:
 				ui.overlay.show_screen(KFOverlay.Screen.RESULTS)
-		elif not focus.alive and ui.overlay.screen == KFOverlay.Screen.NONE:
+		elif not focus.alive and ui.overlay.screen == KFOverlay.Screen.NONE and session.mode.has_flags:
 			ui.overlay.show_screen(KFOverlay.Screen.DEAD)
 	elif state == State.MENU and game.finished():
 		if _args.has("server"):
@@ -496,7 +500,9 @@ func _tips(delta: float, focus: KFPlayerSim) -> void:
 		KFClasses.BUILDER:
 			wanted.append(["blueprint", "PICK A BLUEPRINT, TAP THE GROUND TO RAISE IT"])
 			wanted.append(["door", "TEAM DOORS LET ONLY YOUR TEAM THROUGH"])
-	if m.phase == KFConquest.Phase.WAR:
+	if m.phase == KFConquest.Phase.WAR and not m.has_flags:
+		wanted.push_front(["duel", "DUEL: WIN 2 ROUNDS. BLOCK, THEN STRIKE"])
+	if m.phase == KFConquest.Phase.WAR and m.has_flags:
 		wanted.append(["flag", "BRING THEIR FLAG TO YOURS TO SCORE"])
 		wanted.append(["walljump", "JUMP AGAIN AGAINST A WALL TO CLIMB HIGHER"])
 	for tip: Array in wanted:

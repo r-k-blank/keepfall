@@ -187,6 +187,39 @@ func test_time_limit_picks_the_leader_then_kills_then_a_draw() -> void:
 	check(s3.mode.won_on_kills(), "and the result says so")
 
 
+func test_duel_is_best_of_three_rounds() -> void:
+	var m: KFMatch = KFMatch.new()
+	m.setup({"mode": "duel", "seed": "DUEL-TEST", "human_class": KFClasses.ARCHER})
+	var s: KFSession = m.session
+	check(s.mode is KFDuel, "duel mode")
+	eq(s.players.size(), 2, "one against one")
+	eq(s.players[0].cls, KFClasses.KNIGHT, "duels are knights only")
+	check(not s.mode.has_flags, "no flags in a duel")
+	check(not s.mode.can_build(Vector2i(20, 20), 0), "no building in a duel")
+	for round_i: int in 2:
+		s.kill(s.players[1], s.players[0])
+		var list: Array[KFIntent] = [KFIntent.new(), KFIntent.new()]
+		s.step(DT, list)
+		eq(s.mode.score[0], round_i + 1, "round %d goes to red" % (round_i + 1))
+		for i: int in int(KFDuel.ROUND_PAUSE * 60.0) + 5:
+			s.step(DT, list)
+		if round_i == 0:
+			check(s.players[1].alive, "both fighters are back for the next round")
+			eq(s.players[1].health, s.players[1].max_health, "at full health")
+	eq(s.mode.phase, KFConquest.Phase.ENDED, "two round wins end the duel")
+	eq(s.mode.winner, 0, "red wins")
+
+
+func test_duel_bots_fight_each_other() -> void:
+	var m: KFMatch = KFMatch.new()
+	m.setup({"mode": "duel", "seed": "DUEL-BOTS", "human_class": -1, "difficulty": 1})
+	for i: int in 30 * 120:
+		m.step(1.0 / 30.0)
+		if m.finished():
+			break
+	check(m.finished(), "a bot duel ends within two minutes (score %d:%d)" % [m.session.mode.score[0], m.session.mode.score[1]])
+
+
 func test_class_change_only_inside_the_base() -> void:
 	var s: KFSession = _match()
 	var p: KFPlayerSim = _add(s, 0, KFClasses.KNIGHT)

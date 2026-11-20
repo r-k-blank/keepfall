@@ -64,6 +64,14 @@ func consume(events: Array[Dictionary]) -> void:
 			"flag_captured":
 				var scorer: int = int(e["team"])
 				_announce("%s SCORES!" % KFTeams.LABELS[scorer], KFTeams.COLORS[scorer].lightened(0.25), 2.8)
+			"round_won":
+				var rw: int = int(e["team"])
+				if rw < 0:
+					_announce("DRAW ROUND", DIM, 2.2)
+				else:
+					_announce("YOU WIN THE ROUND!" if rw == my_team else "ROUND LOST", KFTeams.COLORS[rw].lightened(0.25), 2.2)
+			"round_start":
+				_announce("ROUND %d - FIGHT!" % int(e["round"]), TEXT, 1.6)
 
 
 func show_tip(text: String) -> void:
@@ -186,6 +194,12 @@ func _draw_score(m: KFConquest) -> void:
 	KFPixelText.draw(self, ":", Vector2(cx - 1, 8), TEXT)
 	_text_big(blue, Vector2(cx + 22, 6), 2, KFTeams.COLORS[1].lightened(0.2))
 	draw_texture(_tex["icon_flag_blue"], Vector2(cx + 31, 4))
+	if not m.has_flags:
+		var duel: KFDuel = m as KFDuel
+		var secs_r: int = ceili(maxf(0.0, m.time_left))
+		var label_r: String = "ROUND %d  %d:%02d" % [duel.round_number if duel != null else 1, secs_r / 60, secs_r % 60]
+		KFPixelText.draw(self, label_r, Vector2(cx - KFPixelText.width(label_r) * 0.5, 25), TEXT if secs_r > 10 else Color(1.0, 0.5, 0.4))
+		return
 	var secs: int = ceili(maxf(0.0, m.time_left))
 	var clock: String = "%d:%02d" % [secs / 60, secs % 60]
 	var label: String = clock
@@ -207,7 +221,7 @@ func _draw_score(m: KFConquest) -> void:
 ## Arrows at the screen edge toward flags that are out of view, with the
 ## distance in tiles, so the objective is never lost.
 func _draw_flag_markers(m: KFConquest) -> void:
-	if view_rect.size == Vector2.ZERO or m.phase != KFConquest.Phase.WAR:
+	if view_rect.size == Vector2.ZERO or m.phase != KFConquest.Phase.WAR or not m.has_flags:
 		return
 	var center: Vector2 = view_rect.get_center()
 	for team: int in 2:

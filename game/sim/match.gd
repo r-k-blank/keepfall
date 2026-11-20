@@ -22,11 +22,15 @@ var sim_usec: int = 0
 func setup(cfg: Dictionary) -> void:
 	config = cfg
 	session = KFSession.new()
-	session.setup_conquest(String(cfg.get("seed", "KEEPFALL")), {
-		"build_time": float(cfg.get("build_time", KFConquest.BUILD_TIME)),
-		"war_time": float(cfg.get("war_time", KFConquest.WAR_TIME)),
-	})
-	var team_size: int = clampi(int(cfg.get("team_size", 3)), 1, ROLES.size())
+	var duel: bool = String(cfg.get("mode", "conquest")) == "duel"
+	if duel:
+		session.setup_duel(String(cfg.get("seed", "DUEL")), {})
+	else:
+		session.setup_conquest(String(cfg.get("seed", "KEEPFALL")), {
+			"build_time": float(cfg.get("build_time", KFConquest.BUILD_TIME)),
+			"war_time": float(cfg.get("war_time", KFConquest.WAR_TIME)),
+		})
+	var team_size: int = 1 if duel else clampi(int(cfg.get("team_size", 3)), 1, ROLES.size())
 	var human_class: int = int(cfg.get("human_class", -1))
 	var difficulty: int = int(cfg.get("difficulty", 1))
 	var name_i: int = KFWorldGen.stable_hash(session.seed_text) % KFBot.NAMES.size()
@@ -34,7 +38,11 @@ func setup(cfg: Dictionary) -> void:
 		var classes: Array[int] = []
 		for i: int in team_size:
 			classes.append(ROLES[i])
+		if duel:
+			classes = [KFClasses.KNIGHT]
 		if team == 0 and human_class >= 0:
+			if duel:
+				human_class = KFClasses.KNIGHT
 			var at: int = classes.find(human_class)
 			classes.remove_at(at if at >= 0 else classes.size() - 1)
 			var human: KFPlayerSim = session.add_player(0, human_class, "YOU", false)

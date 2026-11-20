@@ -78,6 +78,49 @@ static func conquest(world: KFWorldGrid, seed_text: String) -> Dictionary:
 	}
 
 
+## Duel arena: a small walled pit with low stone cover on each side and a
+## low hill in the middle, mirrored like Conquest maps.
+const DUEL_WIDTH: int = 64
+const DUEL_HEIGHT: int = 36
+const DUEL_GROUND: int = 26
+
+
+static func duel(world: KFWorldGrid, seed_text: String) -> Dictionary:
+	var normalized: String = seed_text.strip_edges().to_upper()
+	world.setup(DUEL_WIDTH, DUEL_HEIGHT)
+	var w: int = DUEL_WIDTH
+	for x: int in w:
+		var top: int = DUEL_GROUND
+		if x < 3 or x >= w - 3:
+			top = 8
+		elif (x >= 28 and x <= 35):
+			top = DUEL_GROUND - 2 if x >= 30 and x <= 33 else DUEL_GROUND - 1
+		world.surface[x] = top
+		for y: int in range(top, DUEL_HEIGHT):
+			var block: int = KFBlocks.DIRT if y - top < 4 else KFBlocks.STONE
+			if y >= DUEL_HEIGHT - 2:
+				block = KFBlocks.BEDROCK
+			if x < 3 or x >= w - 3:
+				block = KFBlocks.STONE if y < DUEL_HEIGHT - 2 else KFBlocks.BEDROCK
+			world.cells[y * w + x] = block
+			if y > top:
+				world.walls[y * w + x] = KFBlocks.Wall.STONE
+	# Low stone cover (two high: jumpable) on each side.
+	for x: int in range(12, 14):
+		for y: int in range(DUEL_GROUND - 2, DUEL_GROUND):
+			world.cells[y * w + x] = KFBlocks.STONE
+			world.cells[y * w + (w - 1 - x)] = KFBlocks.STONE
+	world.take_dirty()
+	var t: float = KFBlocks.TILE
+	var far: Vector2 = Vector2(-1000, -1000)
+	return {
+		"seed": normalized, "version": VERSION,
+		"flags": [far, far], "stands": [Vector2i(-100, -100), Vector2i(-100, -100)],
+		"spawns": [Vector2(6 * t + t * 0.5, DUEL_GROUND * t), Vector2((w - 7) * t + t * 0.5, DUEL_GROUND * t)],
+		"mid_x": w * t * 0.5, "ground": DUEL_GROUND, "biome": biome_for(normalized),
+	}
+
+
 ## Visual biome picked from the seed: Greenvale or Frostpeak (snow).
 static func biome_for(seed_normalized: String) -> String:
 	return "frostpeak" if KFWorldGen.stable_hash("BIOME:" + seed_normalized) % 2 == 1 else "greenvale"

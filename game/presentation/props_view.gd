@@ -58,6 +58,9 @@ func _process(delta: float) -> void:
 	if m != null:
 		for team: int in 2:
 			var flag: Sprite2D = _flags[team]
+			if not m.has_flags:
+				flag.visible = false
+				continue
 			flag.visible = m.flag_state[team] != KFConquest.Flag.CARRIED
 			var tex: Texture2D = flag_frame(team)
 			flag.texture = tex
