@@ -380,7 +380,7 @@ def build() -> list[str]:
             meta["bow_pivot"] = [BODY_X + SHOULDER[0] - ANCHOR[0], BODY_Y + SHOULDER[1] + 1 - ANCHOR[1]]
             meta["bow_size"] = [BOW_SIZE, BOW_SIZE]
             meta["bow_center"] = list(BOW_PIVOT)
-        (OUT_DIR / f"{cls}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+        (OUT_DIR / f"{cls}.json").write_text(json.dumps(meta, indent=1), encoding="utf-8", newline=chr(10))
         written.append(f"{cls}.json")
     for team in TEAM:
         sheet = Image.new("RGBA", (BOW_SIZE * 3, BOW_SIZE), (0, 0, 0, 0))
