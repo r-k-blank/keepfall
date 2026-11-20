@@ -42,22 +42,22 @@
    "fps": 1.0,
    "loop": false
   },
-  "swing": {
-   "frames": [
-    10,
-    11,
-    12
-   ],
-   "fps": 14.0,
-   "loop": false
-  },
   "climb": {
    "frames": [
-    13,
-    14
+    10,
+    11
    ],
    "fps": 6.0,
    "loop": true
+  },
+  "swing": {
+   "frames": [
+    12,
+    13,
+    14
+   ],
+   "fps": 14.0,
+   "loop": false
   }
  }
 }

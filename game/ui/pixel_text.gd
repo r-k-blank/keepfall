@@ -3,7 +3,7 @@ extends RefCounted
 ## Draws text with the 3x5 Pixel Forge font and a 1 px outline.
 
 const FONT_PATH: String = "res://game/assets/generated/ui/font.png"
-const GLYPHS: String = " 0123456789:/+-.ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const GLYPHS: String = " 0123456789:/+-.ABCDEFGHIJKLMNOPQRSTUVWXYZ!?',()%><"
 const ADVANCE: int = 4
 const OUTLINE: Color = Color(0.1, 0.08, 0.15, 1.0)
 const OFFSETS: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]

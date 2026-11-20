@@ -3,6 +3,12 @@ extends Node2D
 ## Presentation root inside the pixel viewport. Reads the session every frame
 ## and reacts to its events; it never changes simulation state.
 
+const GEN: String = "res://game/assets/generated/"
+const SPARK: Array = [Color8(255, 243, 168), Color8(255, 255, 255), Color8(255, 179, 71)]
+const BLOCK_SPARK: Array = [Color8(238, 241, 246), Color8(180, 188, 205), Color8(255, 215, 94)]
+const SMOKE: Array = [Color8(90, 84, 100), Color8(60, 56, 70), Color8(130, 120, 130)]
+const FIRE: Array = [Color8(255, 243, 168), Color8(255, 179, 71), Color8(224, 88, 47)]
+
 var session: KFSession
 var terrain: KFTerrainView
 var background: KFBackgroundView
@@ -11,22 +17,41 @@ var marker: KFTargetMarker
 var light: KFLightMap
 var light_view: KFLightView
 var camera: KFGameCamera
+var props: KFPropsView
 var characters: Array[KFCharacterView] = []
+## Player the camera follows (the human, or a bot when spectating).
+var focus_id: int = 0
 var _chunk_views: Dictionary = {}
+var _projectile_views: Dictionary = {}
+var _arrow_tex: Texture2D
+var _bomb_frames: Array[AtlasTexture] = []
+var _time: float = 0.0
 
 
-func setup(source: KFSession) -> void:
+func setup(source: KFSession, focus: int) -> void:
 	session = source
+	focus_id = focus
+	_arrow_tex = load(GEN + "arrow.png")
+	var bomb_sheet: Texture2D = load(GEN + "bomb.png")
+	for i: int in 2:
+		var region: AtlasTexture = AtlasTexture.new()
+		region.atlas = bomb_sheet
+		region.region = Rect2(i * 8, 0, 8, 8)
+		_bomb_frames.append(region)
 	background = KFBackgroundView.new()
 	add_child(background)
-	background.setup(session.spawn.y)
+	var ground_y: float = session.spawn.y
+	background.setup(ground_y)
 	terrain = KFTerrainView.new()
 	add_child(terrain)
 	terrain.setup(session.world)
+	props = KFPropsView.new()
+	add_child(props)
+	props.setup(session)
 	for p: KFPlayerSim in session.players:
 		var view: KFCharacterView = KFCharacterView.new()
 		add_child(view)
-		view.setup(KFTeams.NAMES[p.team])
+		view.setup(p)
 		characters.append(view)
 	effects = KFEffects.new()
 	add_child(effects)
@@ -38,10 +63,15 @@ func setup(source: KFSession) -> void:
 	light_view.setup(light)
 	marker = KFTargetMarker.new()
 	add_child(marker)
+	marker.session = session
 	camera = KFGameCamera.new()
 	camera.bounds = Rect2(0, 0, session.world.width * KFBlocks.TILE, session.world.height * KFBlocks.TILE)
 	add_child(camera)
-	camera.snap_to(session.players[0].pos)
+	camera.snap_to(focus_player().pos)
+
+
+func focus_player() -> KFPlayerSim:
+	return session.player_by_id(focus_id)
 
 
 func consume(events: Array[Dictionary]) -> void:
@@ -74,21 +104,76 @@ func consume(events: Array[Dictionary]) -> void:
 				light_changed = true
 			"chunk_shattered":
 				_shatter(e["chunk"])
+			"hurt":
+				var victim: KFPlayerSim = session.player_by_id(int(e["id"]))
+				effects.burst(e["pos"], [Color.WHITE, KFTeams.COLORS[victim.team]], 6 + int(e["amount"]) * 2, 70.0, 2.0)
+				if int(e["id"]) == focus_id:
+					camera.add_shake(1.5 + int(e["amount"]) * 0.5)
+			"blocked":
+				effects.burst(e["pos"], BLOCK_SPARK, 7, 80.0, 1.0)
+			"killed":
+				var dead: KFPlayerSim = session.player_by_id(int(e["victim"]))
+				effects.burst(e["pos"], [KFTeams.COLORS[dead.team], KFTeams.DARK[dead.team], Color8(250, 244, 230)], 24, 90.0, 4.0)
+			"explosion":
+				var pos: Vector2 = e["pos"]
+				effects.burst(pos, FIRE, 30, 140.0, 6.0)
+				effects.burst(pos, SMOKE, 18, 60.0, 8.0)
+				props.flash(pos, float(e["radius"]))
+				camera.add_shake(5.0 if pos.distance_to(focus_player().pos) < 160.0 else 2.0)
+			"arrow_stuck":
+				effects.burst(e["pos"], [Color8(200, 190, 175)], 2, 25.0, 1.0)
+			"flag_taken", "flag_returned", "flag_captured":
+				var team: int = int(e["team"])
+				effects.burst(session.mode.flag_pos[team] + Vector2(0, -10), [KFTeams.COLORS[team], Color8(255, 215, 94)], 16, 70.0, 3.0)
+			"rush":
+				var rusher: KFPlayerSim = session.player_by_id(int(e["id"]))
+				effects.burst(rusher.pos + Vector2(-rusher.facing * 4.0, -4.0), [Color8(220, 214, 200)], 8, 40.0, 3.0)
 	if light_changed:
 		light_view.refresh(light_rect)
 
 
 func _process(delta: float) -> void:
+	_time += delta
+	var flag_tex: Array[Texture2D] = [props.flag_frame(0), props.flag_frame(1)]
 	for i: int in characters.size():
-		characters[i].sync(session.players[i])
+		var p: KFPlayerSim = session.players[i]
+		characters[i].sync(p, delta, flag_tex[p.carrying] if p.carrying >= 0 else null)
 	for chunk: KFFallingChunk in session.chunks:
 		var view: KFChunkView = _chunk_views.get(chunk.id)
 		if view != null:
 			view.sync()
-	var player: KFPlayerSim = session.players[0]
+	_sync_projectiles()
+	var player: KFPlayerSim = focus_player()
 	camera.follow(player.pos, player.facing, delta)
 	background.update_view(camera.view_rect())
 	marker.sync(player, delta)
+
+
+func _sync_projectiles() -> void:
+	var alive: Dictionary = {}
+	for proj: KFProjectile in session.projectiles:
+		alive[proj.id] = true
+		var sprite: Sprite2D = _projectile_views.get(proj.id)
+		if sprite == null:
+			sprite = Sprite2D.new()
+			sprite.z_index = 5
+			sprite.texture = _arrow_tex
+			add_child(sprite)
+			_projectile_views[proj.id] = sprite
+		sprite.position = proj.pos.round()
+		if proj.kind == KFProjectile.Kind.BOMB:
+			sprite.texture = _bomb_frames[int(_time * (12.0 if proj.fuse < 0.8 else 5.0)) % 2]
+			sprite.rotation = 0.0
+			sprite.offset = Vector2(0, -3)
+		else:
+			sprite.texture = _arrow_tex
+			sprite.rotation = roundf(proj.angle / (PI / 16.0)) * (PI / 16.0)
+			sprite.offset = Vector2(-3, 0)
+			sprite.modulate = Color(1.0, 0.95, 0.75) if proj.kind == KFProjectile.Kind.ROPE_ARROW else Color.WHITE
+	for id: int in _projectile_views.keys():
+		if not alive.has(id):
+			(_projectile_views[id] as Sprite2D).queue_free()
+			_projectile_views.erase(id)
 
 
 func _shatter(chunk: KFFallingChunk) -> void:

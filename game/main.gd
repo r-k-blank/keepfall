@@ -1,72 +1,216 @@
 extends Node
-## Boot: session (simulation) -> pixel viewport + world view (presentation)
-## -> UI -> input routing. The simulation steps at the fixed physics rate.
+## Boot and screen flow. The menu runs an all-bot match in the background;
+## PLAY starts an offline Conquest match against bots; SANDBOX opens the
+## Phase 0 building playground. The simulation steps at the physics rate.
 ##
 ## User args (after `--`):
-##   --seed=TEXT          map seed (default KEEPFALL)
-##   --touch-ui           force the touch controls on desktop
-##   --capture=PATH       save a screenshot after --frames=N simulation ticks, then quit
-##   --demo=collapse      knock out the demo tower's base at tick 30
-##   --demo=dig           hold the pickaxe aimed down (digs a shaft)
-##   --demo=build         paint a wooden wall and a platform with line placement
-##   --teleport=X,Y       start the player at cell X,Y (feet on that cell's top)
+##   --match                start a Conquest match at once (--class=knight|archer|builder,
+##                          --difficulty=0..2, --build-time=S, --war-time=S)
+##   --spectate             watch an all-bot match (--follow=PLAYER_ID)
+##   --sandbox              open the sandbox
+##   --seed=TEXT            map seed
+##   --touch-ui             force the touch controls on desktop
+##   --capture=PATH         save a screenshot after --frames=N simulation ticks, then quit
+##   --demo=collapse|dig|build   scripted sandbox inputs for captures
+##   --teleport=X,Y         sandbox: start at cell X,Y
+
+enum State { MENU, MATCH, SANDBOX }
 
 const DEFAULT_SEED: String = "KEEPFALL"
+const VERSION: String = "0.2.0"
+const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
+var state: int = State.MENU
+var game: KFMatch
 var session: KFSession
 var pixel_view: KFPixelViewport
 var world_view: KFWorldView
 var ui: KFUIRoot
 var input: KFInputRouter
+var paused: bool = false
+var focus_id: int = 0
+var pending_class: int = -1
 var _args: Dictionary = {}
-var _frames: int = 0
 var _capturing: bool = false
+var _end_timer: float = 0.0
+var _attract_count: int = 0
 
 
 func _ready() -> void:
 	_args = _parse_args()
+	pixel_view = KFPixelViewport.new()
+	add_child(pixel_view)
+	var touch_enabled: bool = DisplayServer.is_touchscreen_available() or _args.has("touch-ui")
+	ui = KFUIRoot.new()
+	add_child(ui)
+	ui.setup(pixel_view, load(TERRAIN_PATH), touch_enabled)
+	ui.hud.show_fps = OS.is_debug_build()
+	ui.overlay.version = "V" + VERSION + " - PHASE 1"
+	ui.overlay.pressed.connect(_on_overlay)
+	input = KFInputRouter.new()
+	add_child(input)
+	input.setup(pixel_view, ui)
+	if _args.has("class"):
+		ui.overlay.chosen_class = maxi(0, KFClasses.NAMES.find(String(_args["class"])))
+	if _args.has("difficulty"):
+		ui.overlay.difficulty = clampi(int(_args["difficulty"]), 0, KFBot.LEVELS.size() - 1)
+	if _args.has("demo") or _args.has("sandbox"):
+		_start_sandbox()
+	elif _args.has("match"):
+		_start_match(ui.overlay.chosen_class)
+	else:
+		_start_attract()
+		if not _args.has("spectate"):
+			ui.overlay.show_screen(KFOverlay.Screen.MENU)
+
+
+# ------------------------------------------------------------------ flow
+func _start_attract() -> void:
+	_attract_count += 1
+	game = KFMatch.new()
+	game.setup({"seed": String(_args.get("seed", "ARENA-%d" % _attract_count)), "team_size": 3, "human_class": -1,
+		"difficulty": ui.overlay.difficulty, "build_time": 25.0, "war_time": 300.0})
+	session = game.session
+	focus_id = int(_args.get("follow", 0))
+	state = State.MENU
+	ui.overlay.in_match = false
+	_build_view()
+
+
+func _start_match(cls: int) -> void:
+	game = KFMatch.new()
+	game.setup({"seed": String(_args.get("seed", "MATCH-%d" % (Time.get_ticks_msec() % 100000))), "team_size": 3,
+		"human_class": cls, "difficulty": ui.overlay.difficulty,
+		"build_time": float(_args.get("build-time", KFConquest.BUILD_TIME)),
+		"war_time": float(_args.get("war-time", KFConquest.WAR_TIME))})
+	session = game.session
+	focus_id = game.human_id
+	state = State.MATCH
+	paused = false
+	pending_class = -1
+	_end_timer = 0.0
+	ui.overlay.in_match = true
+	ui.overlay.show_screen(KFOverlay.Screen.NONE)
+	input.reset()
+	_build_view()
+
+
+func _start_sandbox() -> void:
+	game = null
 	session = KFSession.new()
 	session.setup(String(_args.get("seed", DEFAULT_SEED)))
 	if _args.has("teleport"):
 		var parts: PackedStringArray = String(_args["teleport"]).split(",")
 		if parts.size() == 2:
 			session.players[0].pos = Vector2(int(parts[0]) * KFBlocks.TILE + 4, int(parts[1]) * KFBlocks.TILE)
-	pixel_view = KFPixelViewport.new()
-	add_child(pixel_view)
+	focus_id = 0
+	state = State.SANDBOX
+	paused = false
+	ui.overlay.in_match = true
+	ui.overlay.show_screen(KFOverlay.Screen.NONE)
+	input.reset()
+	_build_view()
+
+
+func _build_view() -> void:
+	if world_view != null:
+		world_view.queue_free()
 	world_view = KFWorldView.new()
 	pixel_view.viewport.add_child(world_view)
-	world_view.setup(session)
-	var touch_enabled: bool = DisplayServer.is_touchscreen_available() or _args.has("touch-ui")
-	ui = KFUIRoot.new()
-	add_child(ui)
-	ui.setup(pixel_view, world_view.terrain.terrain_texture, touch_enabled)
-	ui.hud.show_fps = OS.is_debug_build()
-	input = KFInputRouter.new()
-	add_child(input)
-	input.setup(pixel_view, ui)
+	world_view.setup(session, focus_id)
+	ui.touch.cancel_all()
 
 
+func _on_overlay(id: String) -> void:
+	match id:
+		"play", "again":
+			_start_match(ui.overlay.chosen_class)
+		"sandbox":
+			_start_sandbox()
+		"pause":
+			paused = true
+			ui.overlay.show_screen(KFOverlay.Screen.PAUSE)
+		"resume":
+			paused = false
+			ui.overlay.show_screen(KFOverlay.Screen.NONE)
+		"menu":
+			paused = false
+			_start_attract()
+			ui.overlay.show_screen(KFOverlay.Screen.MENU)
+		_:
+			if id.begins_with("class_") and state == State.MATCH:
+				pending_class = int(id.trim_prefix("class_"))
+
+
+# ------------------------------------------------------------------ loop
 func _physics_process(delta: float) -> void:
-	var intent: KFIntent = input.build_intent(session.players[0])
-	_run_demo(intent)
-	var intents: Array[KFIntent] = [intent]
-	session.step(delta, intents)
-	world_view.consume(session.take_events())
+	if paused:
+		return
+	match state:
+		State.SANDBOX:
+			var intent: KFIntent = input.build_intent(session.players[0])
+			_run_demo(intent)
+			var intents: Array[KFIntent] = [intent]
+			session.step(delta, intents)
+		State.MATCH:
+			var human: KFPlayerSim = game.human()
+			var intent_m: KFIntent = input.build_intent(human)
+			if pending_class >= 0:
+				intent_m.choose_class = pending_class
+				pending_class = -1
+			game.step(delta, intent_m)
+		State.MENU:
+			game.step(delta)
+	var events: Array[Dictionary] = session.take_events()
+	world_view.consume(events)
+	ui.hud.consume(events)
 
 
-func _process(_delta: float) -> void:
-	ui.sync(session.players[0])
-	_frames += 1
-	# --frames counts simulation ticks so captures line up with --demo timing.
+func _process(delta: float) -> void:
+	var focus: KFPlayerSim = session.player_by_id(focus_id)
+	if state == State.MENU:
+		focus = _attract_focus()
+	ui.sync(focus, session, state != State.MENU)
+	if state == State.MATCH:
+		var ended: bool = game.finished()
+		if ended:
+			_end_timer += delta
+			if _end_timer > 2.0 and ui.overlay.screen != KFOverlay.Screen.RESULTS:
+				ui.overlay.show_screen(KFOverlay.Screen.RESULTS)
+		elif not focus.alive and ui.overlay.screen == KFOverlay.Screen.NONE:
+			ui.overlay.show_screen(KFOverlay.Screen.DEAD)
+	elif state == State.MENU and game.finished():
+		_start_attract()
 	if _args.has("capture") and not _capturing and session.tick >= int(_args.get("frames", 30)):
 		_capturing = true
 		_capture(String(_args["capture"]))
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	var key: InputEventKey = event as InputEventKey
+	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE and state != State.MENU:
+		_on_overlay("resume" if paused else "pause")
+
+
+## Menu background: follow a living bot, switching when it dies.
+func _attract_focus() -> KFPlayerSim:
+	var focus: KFPlayerSim = session.player_by_id(focus_id)
+	if focus == null or not focus.alive:
+		for p: KFPlayerSim in session.players:
+			if p.alive and p.cls != KFClasses.BUILDER:
+				focus_id = p.id
+				break
+		focus = session.player_by_id(focus_id)
+		world_view.focus_id = focus_id
+	return focus
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		if ui != null:
 			ui.touch.cancel_all()
+		if state == State.MATCH and not paused and OS.has_feature("mobile"):
+			_on_overlay("pause")
 
 
 ## Scripted inputs for automated captures; never active in normal play.

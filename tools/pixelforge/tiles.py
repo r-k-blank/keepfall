@@ -1,4 +1,4 @@
-"""Terrain atlas: 12 materials x 3 variants x 16 edge masks of 8x8 tiles.
+"""Terrain atlas: 17 materials x 3 variants x 16 edge masks of 8x8 tiles.
 
 Atlas layout (read by game/presentation/terrain_view.gd):
   column = edge mask (bit 1 up, 2 right, 4 down, 8 left exposed)
@@ -12,7 +12,7 @@ import zlib
 
 from PIL import Image
 
-from pf import OUT, OUT_DIR, P, Color, darker, lerp, save, tile_to_image
+from pf import OUT, OUT_DIR, P, TEAM, Color, darker, lerp, save, tile_to_image
 
 T = 8
 VARIANTS = 3
@@ -20,6 +20,7 @@ UP, RIGHT, DOWN, LEFT = 1, 2, 4, 8
 MATERIALS = [
     "dirt", "stone", "bedrock", "gold_ore", "wood_block", "stone_block",
     "platform", "ladder", "trunk", "leaves", "dirt_wall", "stone_wall",
+    "rope", "scaffold", "keystone", "door_red", "door_blue",
 ]
 NATURAL = {"dirt", "stone", "bedrock", "gold_ore"}
 Tile = list[list[Color | None]]
@@ -245,6 +246,69 @@ def leaves_tile(mask: int, rng: random.Random) -> Tile:
     return rim
 
 
+def rope_tile(mask: int) -> Tile:
+    t = fill(None)
+    light, dark = (217, 190, 130), (150, 118, 72)
+    for y in range(T):
+        t[y][3] = light if y % 3 else dark
+        t[y][4] = dark if y % 3 else light
+        t[y][2] = OUT
+        t[y][5] = OUT
+    if mask & UP:
+        for x in range(1, 7):
+            t[0][x] = OUT
+        t[1][2], t[1][5] = light, light
+    if mask & DOWN:
+        t[T - 1][3], t[T - 1][4] = OUT, OUT
+        t[T - 2][2], t[T - 2][5] = None, None
+    return t
+
+
+def scaffold_tile(mask: int) -> Tile:
+    t = fill(None)
+    for x in range(T):
+        t[0][x], t[1][x], t[2][x] = OUT, P["w0"], P["w2"]
+    for i in range(3, T):
+        t[i][(i * 2 + 1) % T] = P["w2"]
+        t[i][(T - i * 2 - 2) % T] = P["w3"]
+    if mask & LEFT:
+        t[1][0] = t[2][0] = OUT
+    if mask & RIGHT:
+        t[1][T - 1] = t[2][T - 1] = OUT
+    return t
+
+
+def keystone_tile(mask: int, rng: random.Random) -> Tile:
+    t = fill(P["b1"])
+    for y in range(T):
+        for x in range(T):
+            r = rng.random()
+            t[y][x] = P["b0"] if r < 0.18 else P["b2"] if r < 0.3 else P["b1"]
+    for x in range(T):
+        t[3][x] = P["b2"]
+    for x, y in ((3, 1), (4, 1), (2, 2), (5, 2), (3, 4), (4, 4), (2, 5), (5, 5), (3, 6), (4, 6)):
+        t[y][x] = P["y1"]
+    t[2][3], t[2][4], t[5][3], t[5][4] = P["y0"], P["y0"], P["y0"], P["y2"]
+    return placed_edges(t, mask)
+
+
+def door_tile(team: str, mask: int) -> Tile:
+    band, band_dark = TEAM[team]["r"], TEAM[team]["R"]
+    t = fill(P["w1"])
+    for y in range(T):
+        for x in range(T):
+            t[y][x] = P["w1"] if (x // 2) % 2 == 0 else P["w2"]
+            if x in (1, 3, 5) and y % 4 == 2:
+                t[y][x] = P["w3"]
+    for x in range(1, T - 1):
+        t[3][x] = band
+        t[4][x] = band_dark
+    t[3][2], t[3][5] = P["m1"], P["m1"]
+    if not mask & UP and not mask & DOWN:
+        t[5][5], t[5][6] = P["m2"], P["m1"]
+    return placed_edges(t, mask | LEFT | RIGHT)
+
+
 def wall_tile(base: Tile) -> Tile:
     tint = (26, 22, 36)
     return [[None if c is None else lerp(tint, c, 0.5) for c in row] for row in base]
@@ -282,6 +346,14 @@ def make_tile(material: str, variant: int, mask: int) -> Tile:
         return wall_tile(base_dirt(rng))
     if material == "stone_wall":
         return wall_tile(base_stone(rng))
+    if material == "rope":
+        return rope_tile(mask)
+    if material == "scaffold":
+        return scaffold_tile(mask)
+    if material == "keystone":
+        return keystone_tile(mask, rng)
+    if material in ("door_red", "door_blue"):
+        return door_tile(material[5:], mask)
     raise ValueError(material)
 
 

@@ -9,7 +9,7 @@ from pf import OUT, OUT_DIR, P, TEAM, grid_image, outline, save
 
 UI_DIR = OUT_DIR / "ui"
 
-GLYPHS = " 0123456789:/+-.ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+GLYPHS = " 0123456789:/+-.ABCDEFGHIJKLMNOPQRSTUVWXYZ!?',()%><"
 FONT = {
     " ": ["...", "...", "...", "...", "..."],
     "0": ["111", "101", "101", "101", "111"], "1": ["010", "110", "010", "010", "111"],
@@ -33,6 +33,11 @@ FONT = {
     "U": ["101", "101", "101", "101", "111"], "V": ["101", "101", "101", "101", "010"],
     "W": ["101", "101", "111", "111", "101"], "X": ["101", "101", "010", "101", "101"],
     "Y": ["101", "101", "010", "010", "010"], "Z": ["111", "001", "010", "100", "111"],
+    "!": ["010", "010", "010", "000", "010"], "?": ["110", "001", "010", "000", "010"],
+    "'": ["010", "010", "000", "000", "000"], ",": ["000", "000", "000", "010", "100"],
+    "(": ["001", "010", "010", "010", "001"], ")": ["100", "010", "010", "010", "100"],
+    "%": ["101", "001", "010", "100", "101"], ">": ["100", "010", "001", "010", "100"],
+    "<": ["001", "010", "100", "010", "001"],
 }
 
 ICON_PICK = [
@@ -51,6 +56,76 @@ ICON_JUMP = ["...1...", "..111..", ".11111.", "1111111", "..111..", "..111..", "
 ICON_WOOD = ["..111..", ".12221.", "1223221", "1232321", "1223221", ".12221.", "..111.."]
 ICON_STONE = ["..11...", ".1221..", "122211.", "1222221", "1222221", ".11111."]
 ICON_GOLD = [".111.", "12221", "12321", "12221", ".111."]
+
+HEART = [".11.11.", "1221221", "1222221", ".12221.", "..121..", "...1..."]
+HEART_HALF = [".11.11.", "1223331", "1223331", ".12331.", "..131..", "...1..."]
+HEART_EMPTY = [".11.11.", "1333331", "1333331", ".13331.", "..131..", "...1..."]
+
+ICON_KNIGHT = [
+    ".....yy.....",
+    "...mmmmmm...",
+    "..mmmmmmmM..",
+    "..mmmmmmmMm.",
+    "..MmkkkkkMm.",
+    "..MmmmmmmM..",
+    "..MMmmmmM...",
+    "...MMMMMM...",
+    "..nnnnnnnn..",
+]
+ICON_ARCHER = [
+    "...hhhh..w..",
+    "..hHHHHh.ww.",
+    ".hHssssh..w.",
+    ".hHsssesh.w.",
+    ".hhssssh..w.",
+    "..hhsss...w.",
+    "..gggggg.ww.",
+    ".gggggggg.w.",
+]
+ICON_BUILDER = [
+    "....oooo....",
+    "...oooooO...",
+    "..oooooooO..",
+    ".lllllllllO.",
+    "..cssssss...",
+    "..cssssess..",
+    "..cssssss...",
+    "...cccccc...",
+    "..llllllll..",
+]
+ICON_SWORD = [
+    ".......mM",
+    "......mM.",
+    ".....mM..",
+    "....mM...",
+    ".y.mM....",
+    "..yM.....",
+    "..yy.....",
+    ".w..y....",
+    "w........",
+]
+ICON_BOW = [
+    "..ww.....",
+    ".w..s....",
+    "w....s...",
+    "w.....s..",
+    "w.....s..",
+    "w....s...",
+    ".w..s....",
+    "..ww.....",
+]
+ICON_BOMB = ["....fY", "...k..", ".kkk..", "kgggk.", "kgGgk.", "kgggk.", ".kkk.."]
+ICON_SHIELD = ["mmmmmm", "mrrrrm", "mryyrm", "mryyrm", "mrrrrm", ".mrrm.", "..mm.."]
+ICON_DAGGER = ["....m", "...mM", "..mM.", ".yM..", "y.y..", ".w..."]
+ICON_HAMMER = ["mmmmm", "mmmmm", "..w..", "..w..", "..w..", "..w.."]
+ICON_RUSH = ["..mmmmmm", "1.mrrrrm", "..mryyrm", "11mryyrm", "..mrrrrm", "1..mrrm.", "....mm.."]
+ICON_ROPE = ["..www..", ".w...w.", ".w.....", "..www..", ".....w.", ".w...w.", "..www..", "...w...", "...w..."]
+ICON_SCAFFOLD = ["wwwwwwww", "WWWWWWWW", "w.w..w.w", ".w.ww.w.", "w.w..w.w"]
+ICON_TOWER = ["c.c", "ccc", "c.c", "ccc", "c.c", "ccc", "c.c"]
+ICON_GATE = ["c...", "cccc", "cccc", "cddc", "cddc", "cddc"]
+ICON_WALL = ["c.c.c", "ccccc", "ccccc"]
+ICON_FLAG = ["y......", "wrrrr..", "wrrrrr.", "wrrrr..", "w......", "w......", "w......"]
+ICON_KILL = ["m...m", ".m.m.", "..m..", ".w.w.", "w...w"]
 
 
 def font_strip() -> Image.Image:
@@ -172,7 +247,29 @@ def build() -> list[str]:
         "icon_wood.png": icon(ICON_WOOD, {"1": P["w2"], "2": P["w1"], "3": P["w0"]}),
         "icon_stone.png": icon(ICON_STONE, {"1": P["s2"], "2": P["s0"]}),
         "icon_gold.png": icon(ICON_GOLD, {"1": P["y2"], "2": P["y0"], "3": (255, 250, 220)}),
+        "heart_full.png": icon(HEART, {"1": (122, 30, 44), "2": (236, 72, 72)}),
+        "heart_half.png": icon(HEART_HALF, {"1": (122, 30, 44), "2": (236, 72, 72), "3": (64, 44, 56)}),
+        "heart_empty.png": icon(HEART_EMPTY, {"1": (90, 40, 52), "3": (52, 38, 48)}),
+        "class_knight.png": icon(ICON_KNIGHT, {"y": P["y0"], "m": P["m1"], "M": P["m2"], "k": OUT, "n": P["s1"]}),
+        "class_archer.png": icon(ICON_ARCHER, {"h": P["h1"], "H": P["h0"], "s": P["k0"], "e": OUT, "g": P["h0"], "w": P["w1"]}),
+        "class_builder.png": icon(ICON_BUILDER, {"o": P["y1"], "O": P["y2"], "l": P["l1"], "c": P["hair"], "s": P["k0"], "e": OUT}),
+        "icon_sword.png": icon(ICON_SWORD, {"m": P["m0"], "M": P["m2"], "y": P["y1"], "w": P["w2"]}),
+        "icon_bow.png": icon(ICON_BOW, {"w": P["w1"], "s": (232, 226, 210)}),
+        "icon_bomb.png": icon(ICON_BOMB, {"k": (40, 36, 50), "g": (66, 62, 80), "G": (120, 118, 140), "Y": P["f0"], "f": P["f1"]}),
+        "icon_shield.png": icon(ICON_SHIELD, {"m": P["m1"], "r": P["m2"], "y": P["y1"]}),
+        "icon_dagger.png": icon(ICON_DAGGER, {"m": P["m0"], "M": P["m2"], "y": P["y1"], "w": P["w2"]}),
+        "icon_hammer.png": icon(ICON_HAMMER, {"m": P["m1"], "w": P["w1"]}),
+        "icon_rush.png": icon(ICON_RUSH, {"m": P["m1"], "r": P["m2"], "y": P["y1"], "1": P["ui_text"]}),
+        "icon_rope.png": icon(ICON_ROPE, {"w": (217, 190, 130)}),
+        "icon_scaffold.png": icon(ICON_SCAFFOLD, {"w": P["w0"], "W": P["w2"]}),
+        "icon_bp_tower.png": icon(ICON_TOWER, {"c": (150, 210, 240)}),
+        "icon_bp_gate.png": icon(ICON_GATE, {"c": (150, 210, 240), "d": P["w1"]}),
+        "icon_bp_wall.png": icon(ICON_WALL, {"c": (150, 210, 240)}),
+        "icon_kill.png": icon(ICON_KILL, {"m": P["m0"], "w": P["w1"]}),
+        "btn_tiny.png": ring(11, P["m1"], (36, 30, 44), 140),
     }
+    for team in TEAM:
+        items[f"icon_flag_{team}.png"] = icon(ICON_FLAG, {"y": P["y0"], "w": P["w1"], "r": TEAM[team]["r"]})
     for name, img in items.items():
         save(img, UI_DIR / name)
     save(app_icon(), OUT_DIR / "icon.png")

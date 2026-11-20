@@ -1,17 +1,24 @@
 class_name KFInputRouter
 extends Node
 ## Merges keyboard, mouse and touch into one KFIntent per physics tick.
-## PC: A/D run, W/S ladders and drop, Space jump, mouse aims and uses the
-## selected item (drag to paint blocks), F uses it on the smart target,
-## 1-5 or the wheel select items.
+## PC: A/D run, W/S ladders and drop, Space jump, left mouse = primary
+## (sword charge, bow draw, dig, place), right mouse = secondary (shield,
+## dagger, hammer), E or Q = special, F = smart use, 1-9 or the wheel select
+## items. The mouse aims the bow and bombs.
+## Touch: joystick, action button (drag from it to aim), secondary, special,
+## jump, hotbar and touches on the world (Builder target, Archer aim point).
 
 var pixel_view: KFPixelViewport
 var ui: KFUIRoot
 var _prev_jump: bool = false
+var _prev_special: bool = false
 var _mouse_down: bool = false
+var _mouse_pressed: bool = false
+var _right_down: bool = false
 var _mouse_inside: bool = false
 var _mouse_cells: Array[Vector2i] = []
 var _last_mouse_cell: Vector2i = Vector2i.ZERO
+var _last_world_cell: Vector2i = Vector2i.ZERO
 var _pending_slot: int = -1
 var _wheel: int = 0
 
@@ -29,6 +36,14 @@ func _notification(what: int) -> void:
 		_mouse_inside = true
 
 
+func reset() -> void:
+	_mouse_down = false
+	_right_down = false
+	_mouse_pressed = false
+	_mouse_cells.clear()
+	_pending_slot = -1
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	var button: InputEventMouseButton = event as InputEventMouseButton
 	if button != null:
@@ -37,8 +52,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT:
 				_mouse_down = button.pressed
 				if button.pressed:
+					_mouse_pressed = true
 					_last_mouse_cell = _mouse_cell()
 					_mouse_cells.append(_last_mouse_cell)
+			MOUSE_BUTTON_RIGHT:
+				_right_down = button.pressed
 			MOUSE_BUTTON_WHEEL_UP:
 				if button.pressed:
 					_wheel -= 1
@@ -73,31 +91,31 @@ func build_intent(player: KFPlayerSim) -> KFIntent:
 	it.jump_held = jump
 	it.jump_pressed = jump and not _prev_jump
 	_prev_jump = jump
+	var special: bool = Input.is_physical_key_pressed(KEY_E) or Input.is_physical_key_pressed(KEY_Q)
+	it.special_pressed = special and not _prev_special
+	_prev_special = special
+	var item: int = player.current_item()
+	var blueprint: bool = KFItems.is_blueprint(item)
 
 	var touch: KFTouchControls = ui.touch
 	if touch.visible:
-		var r: KFTouchRouter = touch.router
-		it.move = (it.move + r.joy_vector).limit_length(1.0)
-		it.aim = r.joy_vector
-		if r.take_jump_pressed():
-			it.jump_pressed = true
-		it.jump_held = it.jump_held or r.jump_held
-		if r.action_held:
-			it.use_held = true
-		if r.world_active():
-			it.use_held = true
-			it.has_target = true
-			it.target_cell = touch.world_cell()
-		it.line_cells.append_array(touch.take_line_cells())
-		var slot: int = r.take_selected()
-		if slot >= 0:
-			_pending_slot = slot
+		_touch_intent(it, player, touch, blueprint)
 	elif _mouse_inside and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
-		it.has_target = true
-		it.target_cell = _mouse_cell()
+		var mouse_world: Vector2 = pixel_view.screen_to_world(get_viewport().get_mouse_position())
 		it.use_held = _mouse_down
-		it.line_cells.append_array(_mouse_cells)
+		it.secondary_held = _right_down
+		if player.cls == KFClasses.BUILDER:
+			it.has_target = true
+			it.target_cell = KFWorldGrid.cell_at(mouse_world)
+			it.line_cells.append_array(_mouse_cells)
+			if blueprint and _mouse_pressed:
+				it.place_blueprint = true
+				it.blueprint_cell = it.target_cell
+				it.use_held = false
+		else:
+			it.aim = (mouse_world - player.chest()).normalized()
 	_mouse_cells.clear()
+	_mouse_pressed = false
 
 	if Input.is_physical_key_pressed(KEY_F):
 		it.use_held = true
@@ -109,6 +127,46 @@ func build_intent(player: KFPlayerSim) -> KFIntent:
 	it.select_slot = _pending_slot
 	_pending_slot = -1
 	return it
+
+
+func _touch_intent(it: KFIntent, player: KFPlayerSim, touch: KFTouchControls, blueprint: bool) -> void:
+	var r: KFTouchRouter = touch.router
+	it.move = (it.move + r.joy_vector).limit_length(1.0)
+	it.aim = r.joy_vector
+	if r.take_jump_pressed():
+		it.jump_pressed = true
+	if r.take_special_pressed():
+		it.special_pressed = true
+	it.jump_held = it.jump_held or r.jump_held
+	it.secondary_held = r.secondary_held
+	if r.action_held:
+		it.use_held = true
+		if r.action_aim != Vector2.ZERO and player.cls != KFClasses.BUILDER:
+			it.aim = Vector2(r.action_aim.x, r.action_aim.y)
+	var released: bool = r.take_world_released()
+	if r.world_active():
+		var cell: Vector2i = touch.world_cell()
+		_last_world_cell = cell
+		match player.cls:
+			KFClasses.BUILDER:
+				it.has_target = true
+				it.target_cell = cell
+				it.use_held = not blueprint
+			KFClasses.ARCHER:
+				it.use_held = true
+				it.aim = (touch.world_point() - player.chest()).normalized()
+			_:
+				it.use_held = true
+	elif released and blueprint and player.cls == KFClasses.BUILDER:
+		it.place_blueprint = true
+		it.blueprint_cell = _last_world_cell
+	if player.cls == KFClasses.BUILDER and not blueprint:
+		it.line_cells.append_array(touch.take_line_cells())
+	else:
+		touch.take_line_cells()
+	var slot: int = r.take_selected()
+	if slot >= 0:
+		_pending_slot = slot
 
 
 func _mouse_cell() -> Vector2i:

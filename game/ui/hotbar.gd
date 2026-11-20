@@ -1,26 +1,29 @@
 class_name KFHotbar
 extends Control
 ## Item slots along the bottom edge. Only the slot rectangles accept clicks,
-## so the rest of the screen stays free for the world.
+## so the rest of the screen stays free for the world. Hidden for classes with
+## a single item.
 
 signal slot_pressed(index: int)
 
 const SLOT: float = 20.0
 const GAP: float = 2.0
 const UI_DIR: String = "res://game/assets/generated/ui/"
+const BLUEPRINT_ICONS: PackedStringArray = ["icon_bp_tower", "icon_bp_gate", "icon_bp_wall"]
 
 var player: KFPlayerSim
 var terrain_texture: Texture2D
 var _slot: Texture2D
 var _slot_selected: Texture2D
-var _pick: Texture2D
+var _icons: Dictionary = {}
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_slot = load(UI_DIR + "slot.png")
 	_slot_selected = load(UI_DIR + "slot_selected.png")
-	_pick = load(UI_DIR + "icon_pick.png")
+	for key: String in ["icon_pick", "icon_sword", "icon_bow", "icon_bomb", "icon_bp_tower", "icon_bp_gate", "icon_bp_wall"]:
+		_icons[key] = load(UI_DIR + key + ".png")
 
 
 static func slot_rects(ui_size: Vector2, count: int) -> Array[Rect2]:
@@ -33,8 +36,12 @@ static func slot_rects(ui_size: Vector2, count: int) -> Array[Rect2]:
 	return rects
 
 
+func shown() -> bool:
+	return player != null and player.alive and player.hotbar.size() > 1 and visible
+
+
 func slot_at(point: Vector2) -> int:
-	if player == null:
+	if not shown():
 		return -1
 	var rects: Array[Rect2] = slot_rects(size, player.hotbar.size())
 	for i: int in rects.size():
@@ -57,24 +64,45 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	if player == null:
+	if not shown():
 		return
 	var rects: Array[Rect2] = slot_rects(size, player.hotbar.size())
 	for i: int in rects.size():
 		var r: Rect2 = rects[i]
-		draw_texture(_slot_selected if i == player.selected else _slot, r.position)
-		draw_item_icon(self, player.hotbar[i], r.get_center(), terrain_texture, _pick)
-		KFPixelText.draw(self, str(i + 1), r.position + Vector2(2, 2), Color(0.85, 0.8, 0.7, 0.9))
 		var item: int = player.hotbar[i]
-		if item != KFPlayerSim.TOOL_PICKAXE:
-			var cost: Dictionary = KFBlocks.cost(item)
-			if not player.can_afford(cost):
-				draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), Color(0.1, 0.05, 0.1, 0.55))
+		draw_texture(_slot_selected if i == player.selected else _slot, r.position)
+		draw_item_icon(self, item, r.get_center(), terrain_texture, _icons)
+		KFPixelText.draw(self, str(i + 1), r.position + Vector2(2, 2), Color(0.85, 0.8, 0.7, 0.9))
+		var affordable: bool = true
+		if KFItems.is_block(item):
+			affordable = player.can_afford(KFBlocks.cost(item))
+		elif KFItems.is_blueprint(item):
+			affordable = player.can_afford(KFBlueprints.cost(KFItems.blueprint_index(item), player.team))
+		elif item == KFItems.BOMB:
+			affordable = player.bombs > 0
+			KFPixelText.draw(self, str(player.bombs), r.end - Vector2(5, 7), Color(1, 1, 1))
+		if not affordable:
+			draw_rect(Rect2(r.position + Vector2(2, 2), r.size - Vector2(4, 4)), Color(0.1, 0.05, 0.1, 0.55))
 
 
-static func draw_item_icon(canvas: CanvasItem, item: int, center: Vector2, terrain: Texture2D, pick: Texture2D) -> void:
-	if item == KFPlayerSim.TOOL_PICKAXE:
-		canvas.draw_texture(pick, (center - pick.get_size() * 0.5).round())
+static func draw_item_icon(canvas: CanvasItem, item: int, center: Vector2, terrain: Texture2D, icons: Dictionary) -> void:
+	var key: String = ""
+	match item:
+		KFItems.PICKAXE:
+			key = "icon_pick"
+		KFItems.SWORD:
+			key = "icon_sword"
+		KFItems.BOW:
+			key = "icon_bow"
+		KFItems.BOMB:
+			key = "icon_bomb"
+	if KFItems.is_blueprint(item):
+		key = BLUEPRINT_ICONS[KFItems.blueprint_index(item)]
+	if key != "":
+		var tex: Texture2D = icons[key]
+		canvas.draw_texture(tex, (center - tex.get_size() * 0.5).round())
+		return
+	if not KFItems.is_block(item) or KFBlocks.ATLAS_ROW[item] < 0:
 		return
 	var t: float = KFBlocks.TILE
 	var src: Rect2 = Rect2(15 * t, KFBlocks.ATLAS_ROW[item] * KFBlocks.ATLAS_VARIANTS * t, t, t)
