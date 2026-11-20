@@ -115,8 +115,9 @@ func _layout() -> void:
 			if in_match:
 				_add("pause", Rect2(size.x - 15, 3, 12, 12), "II")
 		Screen.PAUSE:
-			_add("resume", Rect2(cx - 50, 100, 100, 20), "RESUME", true)
-			_add("menu", Rect2(cx - 50, 128, 100, 16), "MAIN MENU")
+			_add("resume", Rect2(cx - 50, 96, 100, 20), "RESUME", true)
+			_add("respawn", Rect2(cx - 50, 122, 100, 16), "STUCK? RESPAWN")
+			_add("menu", Rect2(cx - 50, 144, 100, 16), "MAIN MENU")
 		Screen.RESULTS:
 			_add("again", Rect2(cx - 104, size.y - 30, 100, 20), "PLAY AGAIN", true)
 			_add("menu", Rect2(cx + 4, size.y - 30, 100, 20), "MAIN MENU")
@@ -181,6 +182,9 @@ func _draw_results() -> void:
 		color = GOLD if m.winner == my_team else Color(0.9, 0.45, 0.4)
 	_text_big(title, Vector2(size.x * 0.5, 14), 4, color)
 	_text_big("%d : %d" % [m.score[0], m.score[1]], Vector2(size.x * 0.5, 40), 2, TEXT)
+	if m.won_on_kills():
+		var kills: Array[int] = m.team_kills()
+		_text_center("WON ON KILLS %d : %d" % [kills[0], kills[1]], Vector2(size.x * 0.5, 54), DIM)
 	var x0: float = floorf(size.x * 0.5 - 120)
 	var y: float = 62.0
 	var cols: Array[float] = [0.0, 84.0, 140.0, 168.0, 196.0, 222.0]

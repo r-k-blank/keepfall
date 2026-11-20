@@ -15,15 +15,15 @@ const RUSH_SPEED: float = 190.0
 const RUSH_TIME: float = 0.24
 const RUSH_DAMAGE: int = 1
 const RUSH_KNOCK: float = 230.0
-const BOW_STAGE_TIMES: Array[float] = [0.18, 0.5]
+const BOW_STAGE_TIMES: Array[float] = [0.22, 0.65]
 const ARROW_SPEED: Array[float] = [150.0, 230.0, 300.0]
-const ARROW_DAMAGE: Array[int] = [1, 2, 3]
+const ARROW_DAMAGE: Array[int] = [1, 1, 2]
 const ARROW_KNOCK: float = 60.0
 const BOW_COOLDOWN: float = 0.2
 const MAX_DRAW: float = 1.2
 const AUTO_AIM_RANGE: float = 170.0
 const BOMB_THROW_SPEED: float = 170.0
-const BOMB_RADIUS: float = 22.0
+const BOMB_RADIUS: float = 26.0
 const BOMB_BLOCK_DAMAGE: int = 4
 const BOMB_PLAYER_DAMAGE: int = 6
 const BOMB_KNOCK: float = 220.0
@@ -372,7 +372,10 @@ static func explode(s: KFSession, b: KFProjectile) -> void:
 			var cell: Vector2i = Vector2i(x, y)
 			if KFWorldGrid.cell_center(cell).distance_to(center) > r:
 				continue
-			if KFBlocks.is_breakable(s.world.get_block(x, y)):
+			var id: int = s.world.get_block(x, y)
+			# Bombs are siege weapons: they wreck buildings and trees, never the
+			# earth, so sieges cannot dig craters nobody can climb out of.
+			if KFBlocks.is_breakable(id) and not KFBlocks.is_natural(id):
 				s.damage_block(cell, BOMB_BLOCK_DAMAGE, owner)
 	for o: KFPlayerSim in s.players:
 		if not o.alive:

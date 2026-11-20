@@ -5,8 +5,8 @@ extends RefCounted
 ## an indestructible flag stand (keystone) and a spawn point. Gold sits in the
 ## middle of the map. Deterministic like KFWorldGen: bump VERSION when output changes.
 
-const VERSION: int = 1
-const WIDTH: int = 180
+const VERSION: int = 2
+const WIDTH: int = 160
 const HEIGHT: int = 64
 const BASE_GROUND: int = 30
 const BASE_END: int = 34          ## last flat column of the red base

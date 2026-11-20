@@ -54,6 +54,7 @@ func test_does_not_step_two_blocks() -> void:
 	eq(p.pos.y, float(GROUND * 8), "a two-block wall needs a jump")
 
 
+## Plain jumps only (presses while grounded); the wall hop is tested below.
 func test_jump_clears_two_blocks_not_three() -> void:
 	for height: int in [2, 3]:
 		var world: KFWorldGrid = flat_world(30, 20, GROUND)
@@ -63,7 +64,7 @@ func test_jump_clears_two_blocks_not_three() -> void:
 		for i: int in 120:
 			var it: KFIntent = KFIntent.new()
 			it.move = Vector2(1, 0)
-			it.jump_pressed = i % 20 == 0
+			it.jump_pressed = i % 20 == 0 and p.grounded
 			it.jump_held = true
 			p.step_motion(it, DT, world)
 			crossed = crossed or p.pos.x > 104.0
@@ -102,3 +103,21 @@ func test_climbs_ladder_and_stands_on_top() -> void:
 	eq(p.pos.y, float((GROUND - 6) * 8), "climbed to the ladder top and stands on it")
 	_run(p, world, 150, Vector2(0, 1))
 	eq(p.pos.y, float(GROUND * 8), "climbed back down to the ground")
+
+
+func test_wall_hop_climbs_three_tiles_but_not_four() -> void:
+	for height: int in [3, 4]:
+		var w: KFWorldGrid = flat_world(40, 30, 20)
+		fill(w, Rect2i(12, 20 - height, 20, height), KFBlocks.STONE)
+		var p: KFPlayerSim = KFPlayerSim.new()
+		p.pos = Vector2(11 * 8 + 4, 160)
+		p.grounded = true
+		var it: KFIntent = KFIntent.new()
+		it.move = Vector2(1, 0)
+		for i: int in 120:
+			it.jump_held = true
+			# Press jump on the ground, then again near the top of the jump.
+			it.jump_pressed = i == 2 or (i > 2 and p.vel.y > -50.0 and not p.grounded and i < 60)
+			p.step_motion(it, 1.0 / 60.0, w)
+		var on_top: bool = p.pos.x > 12 * 8 and p.pos.y <= (20 - height) * 8 + 0.1
+		eq(on_top, height == 3, "a %d-high wall %s" % [height, "is climbed" if height == 3 else "stops the climb"])

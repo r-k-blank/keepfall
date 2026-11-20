@@ -25,7 +25,10 @@ const DEADZONE: float = 0.2
 const FALL_HURT_SPEED: float = 300.0
 const SHIELD_SLOW: float = 0.45
 const CHARGE_SLOW: float = 0.75
-const FLAG_SLOW: float = 0.9
+const FLAG_SLOW: float = 0.95
+## A second jump off a wall the body is pushing against (once per airtime).
+## Together with a normal jump it clears three tiles, not four.
+const WALL_HOP_SPEED: float = 120.0
 
 var id: int = 0
 var name: String = "YOU"
@@ -43,6 +46,7 @@ var jump_buffer: float = 0.0
 var jump_cut_ready: bool = false
 var drop_row: int = -1
 var drop_timer: float = 0.0
+var wall_hops: int = 0
 
 # health and life cycle
 var health: int = 6
@@ -206,8 +210,9 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 
 	if intent.jump_pressed and controlled:
 		jump_buffer = JUMP_BUFFER_TIME
-	if grounded:
-		coyote = COYOTE_TIME
+	if grounded or climbing:
+		coyote = COYOTE_TIME if grounded else coyote
+		wall_hops = 1
 	if jump_buffer > 0.0 and (coyote > 0.0 or climbing) and controlled:
 		vel.y = -JUMP_SPEED
 		jump_buffer = 0.0
@@ -215,6 +220,12 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 		climbing = false
 		grounded = false
 		jump_cut_ready = true
+	elif jump_buffer > 0.0 and controlled and not grounded and wall_hops > 0 and mx != 0.0 \
+			and vel.y > -60.0 and _touching_wall(world, 1 if mx > 0.0 else -1):
+		vel.y = -WALL_HOP_SPEED
+		wall_hops -= 1
+		jump_buffer = 0.0
+		jump_cut_ready = false
 	if jump_cut_ready and not intent.jump_held and vel.y < -40.0:
 		vel.y *= JUMP_CUT
 		jump_cut_ready = false
@@ -257,6 +268,10 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 		pending_fall_damage = 1 + int((fall_speed - FALL_HURT_SPEED) / 20.0)
 	if climbing and grounded and my > 0.5 and not _overlaps_climbable(world):
 		climbing = false
+
+
+func _touching_wall(world: KFWorldGrid, dir: int) -> bool:
+	return KFBody.blocked(world, KFBody.rect_at(pos + Vector2(dir * 1.0, 0.0), SIZE), INF, -1, team)
 
 
 func _overlaps_climbable(world: KFWorldGrid) -> bool:

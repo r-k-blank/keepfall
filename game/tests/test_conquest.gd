@@ -159,7 +159,7 @@ func test_three_captures_win_and_freeze_the_match() -> void:
 	check(absf(red.pos.x - before.x) < 1.0, "inputs are ignored after the end")
 
 
-func test_time_limit_picks_the_leader_or_a_draw() -> void:
+func test_time_limit_picks_the_leader_then_kills_then_a_draw() -> void:
 	var s: KFSession = _match(0.0, 1.0)
 	_add(s, 0, KFClasses.KNIGHT)
 	_tick(s, 70)
@@ -168,6 +168,13 @@ func test_time_limit_picks_the_leader_or_a_draw() -> void:
 	s2.mode.score[1] = 1
 	_tick(s2, 70)
 	eq(s2.mode.winner, 1, "the leader wins at the time limit")
+	var s3: KFSession = _match(0.0, 1.0)
+	var red: KFPlayerSim = _add(s3, 0, KFClasses.KNIGHT)
+	_add(s3, 1, KFClasses.KNIGHT)
+	red.kills = 2
+	_tick(s3, 70)
+	eq(s3.mode.winner, 0, "equal captures: more kills wins")
+	check(s3.mode.won_on_kills(), "and the result says so")
 
 
 func test_class_change_only_inside_the_base() -> void:

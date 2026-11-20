@@ -31,13 +31,14 @@ func _run() -> void:
 	var class_kills: Array[int] = [0, 0, 0]
 	var class_deaths: Array[int] = [0, 0, 0]
 	var class_caps: Array[int] = [0, 0, 0]
+	var matrix: Array = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]   # killer class -> victim class
 	var total_stuck: int = 0
 	var worst_tick: float = 0.0
 	var total_ms: float = 0.0
 	var total_ticks: int = 0
 	print("KEEPFALL SIMULATION LAB: %d matches, %dv%d, %s bots, build %ds, war %ds" % [
 		matches, size, size, KFBot.LEVELS[difficulty]["name"], build_time, war_time])
-	print("%-10s %-7s %-6s %-6s %-7s %-8s %-6s %-9s %s" % ["seed", "winner", "score", "time", "kills", "blocks", "stuck", "ms/tick", "notes"])
+	print("%-10s %-7s %-6s %-6s %-6s %-7s %-8s %-6s %-9s %s" % ["seed", "winner", "score", "time", "takes", "kills", "blocks", "stuck", "ms/tick", "notes"])
 	for i: int in matches:
 		var seed_text: String = "%s-%d" % [prefix, i]
 		var m: KFMatch = KFMatch.new()
@@ -47,6 +48,7 @@ func _run() -> void:
 		var last_pos: Dictionary = {}
 		var stuck_ids: Dictionary = {}
 		var ticks: int = 0
+		var takes: int = 0
 		var match_ms: float = 0.0
 		var limit: int = int((build_time + war_time) * 60.0) + 120
 		while not m.finished() and ticks < limit:
@@ -56,6 +58,12 @@ func _run() -> void:
 			match_ms += ms
 			worst_tick = maxf(worst_tick, ms)
 			ticks += 1
+			for e: Dictionary in m.session.take_events():
+				if e["type"] == "flag_taken":
+					takes += 1
+				elif e["type"] == "killed" and int(e["killer"]) >= 0:
+					var killer_cls: int = m.session.player_by_id(int(e["killer"])).cls
+					matrix[killer_cls][m.session.player_by_id(int(e["victim"])).cls] += 1
 			if ticks % 30 == 0:
 				_track_stuck(m, ticks, last_moved, last_pos, stuck_ids)
 		total_ms += match_ms
@@ -76,8 +84,8 @@ func _run() -> void:
 		for id: int in stuck_ids:
 			var p: KFPlayerSim = m.session.player_by_id(id)
 			notes += "%s %s stuck at %s; " % [["RED", "BLUE"][p.team], KFClasses.LABELS[p.cls], str(stuck_ids[id])]
-		print("%-10s %-7s %-6s %-6s %-7d %-8s %-6d %-9.3f %s" % [seed_text, ["RED", "BLUE"][winner] if winner >= 0 else "DRAW",
-			"%d:%d" % [mode.score[0], mode.score[1]], "%ds" % int(ticks / 60.0), kills, "%d/%d" % [blocks[0], blocks[1]],
+		print("%-10s %-7s %-6s %-6s %-6d %-7d %-8s %-6d %-9.3f %s" % [seed_text, ["RED", "BLUE"][winner] if winner >= 0 else "DRAW",
+			"%d:%d" % [mode.score[0], mode.score[1]], "%ds" % int(ticks / 60.0), takes, kills, "%d/%d" % [blocks[0], blocks[1]],
 			stuck_ids.size(), match_ms / maxf(1.0, ticks), notes])
 
 	print("")
@@ -85,6 +93,9 @@ func _run() -> void:
 	for c: int in KFClasses.COUNT:
 		print("%-8s kills %4d  deaths %4d  K/D %.2f  captures %d" % [KFClasses.LABELS[c], class_kills[c], class_deaths[c],
 			float(class_kills[c]) / maxf(1.0, class_deaths[c]), class_caps[c]])
+	print("Kills by class (row kills column):   KNIGHT ARCHER BUILDER")
+	for c: int in KFClasses.COUNT:
+		print("  %-8s %30d %6d %7d" % [KFClasses.LABELS[c], matrix[c][0], matrix[c][1], matrix[c][2]])
 	var avg: float = total_ms / maxf(1.0, total_ticks)
 	print("Simulation: %.3f ms per tick on average, worst %.2f ms (budget %.1f ms), %.0fx real time" % [
 		avg, worst_tick, TICK_BUDGET_MS, (1000.0 / 60.0) / maxf(0.001, avg)])

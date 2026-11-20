@@ -30,6 +30,7 @@ var input: KFInputRouter
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
+var pending_respawn: bool = false
 var _args: Dictionary = {}
 var _capturing: bool = false
 var _end_timer: float = 0.0
@@ -133,6 +134,10 @@ func _on_overlay(id: String) -> void:
 		"resume":
 			paused = false
 			ui.overlay.show_screen(KFOverlay.Screen.NONE)
+		"respawn":
+			pending_respawn = true
+			paused = false
+			ui.overlay.show_screen(KFOverlay.Screen.NONE)
 		"menu":
 			paused = false
 			_start_attract()
@@ -149,6 +154,8 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.SANDBOX:
 			var intent: KFIntent = input.build_intent(session.players[0])
+			intent.respawn_request = pending_respawn
+			pending_respawn = false
 			_run_demo(intent)
 			var intents: Array[KFIntent] = [intent]
 			session.step(delta, intents)
@@ -158,6 +165,8 @@ func _physics_process(delta: float) -> void:
 			if pending_class >= 0:
 				intent_m.choose_class = pending_class
 				pending_class = -1
+			intent_m.respawn_request = pending_respawn
+			pending_respawn = false
 			game.step(delta, intent_m)
 		State.MENU:
 			game.step(delta)

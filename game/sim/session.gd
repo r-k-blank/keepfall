@@ -113,6 +113,9 @@ func step(dt: float, intents: Array[KFIntent]) -> void:
 		if not p.alive:
 			_step_dead(p, dt)
 			continue
+		if intent.respawn_request:
+			kill(p, null)
+			continue
 		p.step_motion(intent, dt, world)
 		if mode != null:
 			mode.constrain(p)

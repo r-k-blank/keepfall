@@ -17,7 +17,8 @@ const NODE_LIMIT: int = 2500
 var world: KFWorldGrid
 var team: int = 0
 ## Which blocks this bot may break: "wood" (wooden placed blocks and enemy
-## doors) or "all" (anything breakable). Empty means none.
+## doors), "placed" (any placed block and enemy doors) or "" (nothing).
+## Bots never tunnel through natural ground: tunnels trap everyone.
 var breaks: String = ""
 var _stand_cache: Dictionary = {}
 
@@ -59,9 +60,9 @@ func can_break_block(id: int) -> bool:
 		return false
 	if KFBlocks.door_team(id) == team:
 		return false
-	if breaks == "all":
-		return true
-	return KFBlocks.is_wooden(id) and (KFBlocks.is_placed(id) or KFBlocks.door_team(id) >= 0)
+	if not KFBlocks.is_placed(id):
+		return false
+	return breaks == "placed" or KFBlocks.is_wooden(id)
 
 
 ## Nearest standable node at or below `cell` (bodies in the air land somewhere).
@@ -152,6 +153,9 @@ func neighbors(x: int, y: int) -> Array:
 			out.append([nx, y - 1, Move.WALK, 1.4])
 		elif grounded and passable(x, y - 3) and passable(x, y - 4) and standable(nx, y - 2):
 			out.append([nx, y - 2, Move.JUMP, 3.0])
+		elif grounded and passable(x, y - 3) and passable(x, y - 4) and passable(x, y - 5) and standable(nx, y - 3) \
+				and not passable(nx, y - 1):
+			out.append([nx, y - 3, Move.JUMP, 4.5])
 		elif _breakable_wall(nx, y):
 			out.append([nx, y, Move.BREAK, _break_cost(nx, y)])
 		if body_free(nx, y) and not support(nx, y + 1) and not climbable_at(nx, y):
@@ -210,5 +214,6 @@ func _break_cost(x: int, y: int) -> float:
 	var cost: float = 3.0
 	for r: int in [y, y - 1, y - 2]:
 		if not passable(x, r):
-			cost += KFBlocks.HP[world.get_block(x, r)] * 2.0
+			var id: int = world.get_block(x, r)
+			cost += KFBlocks.HP[id] * (6.0 if KFBlocks.is_natural(id) else 2.0)
 	return cost

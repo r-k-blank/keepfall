@@ -8,13 +8,17 @@ enum Role { ATTACK, DEFEND }
 
 const THINK_INTERVAL: float = 0.25
 const REPATH_INTERVAL: float = 2.0
+const WAYPOINT_SPAN: int = 36
 const LEVELS: Array[Dictionary] = [
-	{"name": "EASY", "reaction": 0.55, "aim_error": 0.2, "block": 0.15, "power": 0.35, "range": 0.75},
-	{"name": "NORMAL", "reaction": 0.32, "aim_error": 0.1, "block": 0.4, "power": 0.55, "range": 1.0},
-	{"name": "HARD", "reaction": 0.18, "aim_error": 0.045, "block": 0.7, "power": 0.7, "range": 1.0},
+	{"name": "EASY", "reaction": 0.55, "aim_error": 0.35, "block": 0.15, "power": 0.35, "range": 0.75},
+	{"name": "NORMAL", "reaction": 0.32, "aim_error": 0.22, "block": 0.4, "power": 0.55, "range": 1.0},
+	{"name": "HARD", "reaction": 0.18, "aim_error": 0.12, "block": 0.7, "power": 0.7, "range": 1.0},
 ]
 ## Castle plan for the red team as [blueprint, origin x]; blue mirrors it.
-const CASTLE: Array = [[0, 17], [1, 27], [2, 22]]
+## The tower is the gatehouse: its team doors are the way out, its top is
+## the archers' perch, and a bomb on its doors brings it down. A low wall
+## covers the flag.
+const CASTLE: Array = [[0, 26], [2, 16]]
 const ENGAGE_RANGE: Array[float] = [110.0, 175.0, 40.0]
 const NAMES: PackedStringArray = ["ALDRIC", "BRANN", "CYRA", "DAIN", "ELSA", "FINN", "GARR", "HILDA",
 	"IVO", "JUNA", "KAEL", "LYSA"]
@@ -50,6 +54,16 @@ var build_site: int = -1
 var site_timer: float = 0.0
 var skipped: Dictionary = {}
 var dagger_toggle: bool = false
+var shot_pause: float = 0.0
+var trap_anchor: Vector2 = Vector2.ZERO
+var trap_timer: float = 0.0
+var wave_wait: float = 0.0
+var unreachable: KFPlayerSim = null
+var unreachable_timer: float = 0.0
+var chasing: bool = false
+var watched_draws: Dictionary = {}       ## archer id -> action serial already judged
+var retreat_timer: float = 0.0
+var retreat_dir: float = 0.0
 ## Set by go_to(): the bot walks to a fixed cell and ignores objectives (tests, demos).
 var fixed_goal: bool = false
 ## Diagnostics for the simulation lab.
@@ -67,7 +81,7 @@ func setup(session: KFSession, player: KFPlayerSim, difficulty: int, bot_role: i
 	if p.cls == KFClasses.KNIGHT:
 		breaks = "wood"
 	elif p.cls == KFClasses.BUILDER:
-		breaks = "all"
+		breaks = "placed"
 	nav.setup(s.world, p.team, breaks)
 	last_pos = p.pos
 
@@ -85,10 +99,19 @@ func think(dt: float) -> KFIntent:
 	if think_timer <= 0.0:
 		think_timer = THINK_INTERVAL + rng.randf() * 0.05
 		_decide()
+	shot_pause = maxf(0.0, shot_pause - dt)
+	if retreat_timer > 0.0:
+		retreat_timer -= dt
+		it.move.x = retreat_dir
+		if p.current_item() != KFItems.SWORD:
+			it.select_slot = 0
+		return it
 	var controls_motion: bool = _fight(it, dt)
 	if not controls_motion:
 		if not _build(it, dt):
 			_move(it)
+	if p.cls == KFClasses.KNIGHT:
+		_shield_from_archers(it)
 	_unstick(it, dt)
 	if jump_ticks > 0:
 		it.jump_held = true
@@ -118,12 +141,15 @@ func _decide() -> void:
 	var dir: int = 1 if own == 0 else -1
 	if m.phase == KFConquest.Phase.BUILD:
 		if p.cls != KFClasses.BUILDER:
-			_set_goal(_ground_cell(m.stands[own].x + dir * 14), true)
+			_set_goal(_ground_cell(m.stands[own].x + dir * 10), true)
 		return
 	if p.carrying >= 0:
 		_set_goal(_flag_cell(m.flag_home[own]), false)
 		return
-	if target != null and _should_chase():
+	unreachable_timer -= THINK_INTERVAL
+	chasing = false
+	if target != null and _should_chase() and not (target == unreachable and unreachable_timer > 0.0):
+		chasing = true
 		_set_goal(KFNav.feet_cell(target), false)
 		return
 	if m.flag_state[own] == KFConquest.Flag.CARRIED:
@@ -137,8 +163,24 @@ func _decide() -> void:
 	if m.flag_state[enemy] == KFConquest.Flag.DROPPED:
 		_set_goal(_flag_cell(m.flag_pos[enemy]), false)
 		return
-	if p.cls == KFClasses.BUILDER and _next_site() >= 0:
-		return
+	if p.cls == KFClasses.BUILDER:
+		if _next_site() >= 0:
+			return
+		var lead: KFPlayerSim = _pushing_mate()
+		var enemy_stand: int = m.stands[enemy].x
+		var near_enemy: bool = absi(KFNav.feet_cell(p).x - enemy_stand) < 30
+		if lead == null and not near_enemy:
+			_set_goal(_ground_cell(m.stands[own].x + dir * 11), true)
+			return
+		if lead != null and not near_enemy:
+			_set_goal(nav.landing(KFNav.feet_cell(lead) + Vector2i(-dir * 3, -2)), false)
+			return
+	if p.cls == KFClasses.ARCHER:
+		var escort: KFPlayerSim = _pushing_mate()
+		if escort != null:
+			var behind: int = -1 if escort.team == 0 else 1
+			_set_goal(nav.landing(KFNav.feet_cell(escort) + Vector2i(behind * 6, -2)), false)
+			return
 	if role == Role.DEFEND:
 		var perch: Vector2i = _tower_top()
 		if p.cls == KFClasses.ARCHER and nav.standable(perch.x, perch.y):
@@ -151,15 +193,56 @@ func _decide() -> void:
 		if mate != null and mate != p:
 			_set_goal(KFNav.feet_cell(mate), false)
 			return
+	if p.cls == KFClasses.KNIGHT and _wave_hold(m, dir):
+		return
 	_set_goal(_flag_cell(m.flag_home[enemy]), false)
 
 
+## Knights gather before mid-map until a teammate joins (or a short wait
+## runs out), so attacks arrive as groups instead of one at a time.
+func _wave_hold(m: KFConquest, dir: int) -> bool:
+	var stage_x: int = int(m.mid_x / KFBlocks.TILE) - dir * 12
+	var feet: Vector2i = KFNav.feet_cell(p)
+	if (feet.x - stage_x) * dir > 2:
+		wave_wait = 0.0
+		return false
+	for o: KFPlayerSim in s.players:
+		if o != p and o.alive and o.team == p.team and absf(o.pos.x - p.pos.x) < 14.0 * KFBlocks.TILE:
+			return false
+	if absi(feet.x - stage_x) <= 2:
+		wave_wait += THINK_INTERVAL
+		if wave_wait > 7.0:
+			return false
+	_set_goal(_ground_cell(stage_x), true)
+	return true
+
+
 func _should_chase() -> bool:
-	if p.cls == KFClasses.BUILDER:
+	if p.cls == KFClasses.BUILDER or seen_timer > 0.0:
 		return false
-	if role == Role.DEFEND and absf(target.pos.x - s.mode.spawns[p.team].x) > 260.0:
+	if target.carrying == p.team:
+		return true
+	if role == Role.DEFEND and p.cls != KFClasses.ARCHER:
+		return absf(target.pos.x - s.mode.spawns[p.team].x) < 260.0
+	# Attackers keep to the objective and only turn for nearby enemies,
+	# except Knights, who hunt down archers shooting at them.
+	# Targets up on walls and towers are left alone: chasing them only ends in
+	# standing at the foot of the wall.
+	var d: float = p.chest().distance_to(target.chest())
+	if target.pos.y < p.pos.y - 3.0 * KFBlocks.TILE:
 		return false
-	return seen_timer <= 0.0
+	if p.cls == KFClasses.KNIGHT and target.cls == KFClasses.ARCHER:
+		return d < 160.0
+	return d < (70.0 if p.cls == KFClasses.KNIGHT else 40.0)
+
+
+## A living teammate Knight that is out pushing toward the enemy.
+func _pushing_mate() -> KFPlayerSim:
+	var home: float = s.mode.spawns[p.team].x
+	for o: KFPlayerSim in s.players:
+		if o.team == p.team and o != p and o.alive and o.cls == KFClasses.KNIGHT and absf(o.pos.x - home) > 200.0:
+			return o
+	return null
 
 
 func _pick_target() -> void:
@@ -226,9 +309,14 @@ func _fight_knight(it: KFIntent, d: Vector2) -> bool:
 	if threat and not threat_prev and rng.randf() < float(level["block"]):
 		shield_timer = 0.3 + rng.randf() * 0.25
 	threat_prev = threat
+	# Walk into arrow fire behind the shield, re-deciding about once a second.
+	if not close and target.cls == KFClasses.ARCHER and adx < 170.0 and shield_timer <= 0.0 and not p.charging:
+		if rng.randf() < float(level["block"]) * 0.04:
+			shield_timer = 0.8 + rng.randf() * 0.8
 	if shield_timer > 0.0 and not p.charging:
 		it.secondary_held = true
-		it.move.x = signf(d.x) * 0.3
+		if close:
+			it.move.x = signf(d.x) * 0.3
 		return close
 	if p.charging:
 		var reach: float = 17.0 if p.charge >= KFCombat.POWER_CHARGE else 14.0
@@ -268,14 +356,16 @@ func _fight_archer(it: KFIntent, d: Vector2) -> bool:
 		if p.charging:
 			it.aim = dir.rotated(aim_offset)
 			it.use_held = p.charge < charge_goal
-		elif p.cooldown <= 0.0 and p.attack == KFCombat.Attack.NONE:
+			if not it.use_held:
+				shot_pause = 0.3 + rng.randf() * 0.6
+		elif p.cooldown <= 0.0 and p.attack == KFCombat.Attack.NONE and shot_pause <= 0.0 and not _shielded_from_me(target):
 			it.aim = dir
 			it.use_held = true
 			charge_goal = KFCombat.BOW_STAGE_TIMES[1] + 0.02 + rng.randf() * 0.2
 			aim_offset = (rng.randf() - 0.5) * 2.0 * float(level["aim_error"])
 	if adx > 150.0 or not visible:
 		return false
-	if adx < 44.0:
+	if adx < 30.0:
 		it.move.x = -signf(d.x)
 	elif goal_hold or adx < 120.0:
 		it.move.x = 0.0
@@ -284,13 +374,42 @@ func _fight_archer(it: KFIntent, d: Vector2) -> bool:
 	return true
 
 
+## A raised shield turned toward this bot: arrows would only bounce.
+func _shielded_from_me(o: KFPlayerSim) -> bool:
+	return o.shielding and signf(p.pos.x - o.pos.x) == o.facing
+
+
 func _fight_builder(it: KFIntent, d: Vector2) -> bool:
 	if absf(d.x) < 14.0 and absf(d.y) < 16.0:
 		it.select_slot = 0
 		it.use_held = true
+		# Aim at the enemy, never at the ground: a missed swing must not dig pits.
+		it.has_target = true
+		it.target_cell = KFWorldGrid.cell_at(target.chest())
 		it.move.x = signf(d.x) * 0.25
 		return true
 	return false
+
+
+## Knights raise the shield when an enemy archer draws at them, judging each
+## draw once (by skill), and keep it up until the arrow is loosed.
+func _shield_from_archers(it: KFIntent) -> void:
+	if p.charging or p.attack != KFCombat.Attack.NONE or (s.mode != null and not s.mode.combat_allowed()):
+		return
+	for o: KFPlayerSim in s.players:
+		if o.team == p.team or not o.alive or o.cls != KFClasses.ARCHER or not o.charging:
+			continue
+		if p.chest().distance_to(o.chest()) > 190.0:
+			continue
+		if int(watched_draws.get(o.id, -1)) != o.action_serial:
+			watched_draws[o.id] = o.action_serial
+			if rng.randf() < float(level["block"]) + 0.2 and KFCombat.line_of_sight(s.world, o.chest(), p.chest(), o.team):
+				shield_timer = maxf(shield_timer, 1.0)
+		if shield_timer > 0.0:
+			it.secondary_held = true
+			if absf(o.pos.x - p.pos.x) > 2.0 and absf(it.move.x) < 0.2:
+				it.move.x = signf(o.pos.x - p.pos.x) * 0.25
+			return
 
 
 func _arrow_threat() -> bool:
@@ -384,7 +503,7 @@ func _tower_top() -> Vector2i:
 # ------------------------------------------------------------------ movement
 func _move(it: KFIntent) -> void:
 	var feet: Vector2i = KFNav.feet_cell(p)
-	if goal_hold and absi(feet.x - goal.x) <= 1 and absi(feet.y - goal.y) <= 1:
+	if goal_hold and absi(feet.x - goal.x) <= 1 and feet.y == goal.y and p.grounded:
 		path.clear()
 		var tx: float = goal.x * KFBlocks.TILE + 4.0
 		if absf(tx - p.pos.x) > 2.0 and p.grounded:
@@ -392,17 +511,33 @@ func _move(it: KFIntent) -> void:
 		return
 	# Bots take turns to search paths so several never search on the same tick.
 	var my_turn: bool = (s.tick + p.id * 3) % 6 == 0
-	if my_turn and (repath_timer <= 0.0 or (path_i >= path.size() and feet != goal)):
+	if my_turn and (repath_timer <= 0.0 or path_i >= path.size() and feet != goal):
 		_replan(feet)
 	_follow(it, feet)
 
 
 func _replan(feet: Vector2i) -> void:
-	path = nav.find_path(feet, goal)
+	var waypoint: Vector2i = _waypoint(feet)
+	path = nav.find_path(feet, waypoint)
 	path_i = 0
+	var end: Vector2i = feet if path.is_empty() else Vector2i(path[-1].x, path[-1].y)
+	if chasing and target != null and end.distance_squared_to(waypoint) > 9:
+		# Can't get there (up a wall, down a pit): leave that enemy alone a while.
+		unreachable = target
+		unreachable_timer = 5.0
 	path_goal = goal
 	repath_timer = REPATH_INTERVAL + rng.randf() * 0.5
 	replans += 1
+
+
+## Far goals are approached through surface waypoints at most WAYPOINT_SPAN
+## columns ahead, so the search budget is never exhausted and bots never
+## follow a greedy partial path into a dead end.
+func _waypoint(feet: Vector2i) -> Vector2i:
+	if absi(goal.x - feet.x) <= WAYPOINT_SPAN:
+		return goal
+	var x: int = feet.x + signi(goal.x - feet.x) * WAYPOINT_SPAN
+	return _ground_cell(x)
 
 
 func _follow(it: KFIntent, feet: Vector2i) -> void:
@@ -428,6 +563,8 @@ func _follow(it: KFIntent, feet: Vector2i) -> void:
 			if p.grounded and feet == prev and jump_ticks <= 0 and ready:
 				it.jump_pressed = true
 				jump_ticks = 20
+			elif not p.grounded and prev.y - node.y >= 3 and p.vel.y > -50.0 and p.wall_hops > 0:
+				it.jump_pressed = true
 		KFNav.Move.CLIMB:
 			it.move.y = -1.0 if node.y < feet.y else 1.0
 			it.move.x = signf(dxp) * 0.6 if absf(dxp) > 1.5 else 0.0
@@ -453,6 +590,16 @@ func _break(it: KFIntent, node: Vector3i) -> void:
 		break_timer = 0.0
 		repath_timer = 0.0
 		return
+	var structure: bool = KFBlocks.is_placed(s.world.get_block(cell.x, cell.y))
+	if p.cls == KFClasses.KNIGHT and structure and p.bombs > 0 and not p.charging and p.attack == KFCombat.Attack.NONE:
+		if p.current_item() != KFItems.BOMB:
+			it.select_slot = 1
+		elif p.cooldown <= 0.0 and not p.prev_use:
+			it.use_held = true
+			it.aim = Vector2(side, -0.35).normalized()
+			retreat_timer = 2.8
+			retreat_dir = -side
+		return
 	if p.cls == KFClasses.KNIGHT:
 		if p.current_item() != KFItems.SWORD:
 			it.select_slot = 0
@@ -468,6 +615,7 @@ func _break(it: KFIntent, node: Vector3i) -> void:
 
 
 func _unstick(it: KFIntent, dt: float) -> void:
+	_check_trapped(it, dt)
 	if wiggle > 0.0:
 		wiggle -= dt
 		it.move.x = wiggle_dir
@@ -490,12 +638,33 @@ func _unstick(it: KFIntent, dt: float) -> void:
 		stuck_timer = 0.0
 		stuck_count += 1
 		repath_timer = 0.0
+		if stuck_count >= 2 and p.cls == KFClasses.ARCHER and p.special_cd <= 0.0:
+			# Trapped archers hang a rope above themselves and climb out.
+			it.special_pressed = true
+			it.aim = Vector2(signf(goal.x - KFNav.feet_cell(p).x) * 0.15, -1.0).normalized()
 		if stuck_count >= 2:
 			stuck_events += 1
 			wiggle = 0.4
 			wiggle_dir = -1.0 if rng.randf() < 0.5 else 1.0
 			it.jump_pressed = true
 			jump_ticks = 14
+
+
+## No real progress toward a goal for a long time (a pit, a sealed pocket):
+## give up the life and respawn, as a stuck player would.
+func _check_trapped(it: KFIntent, dt: float) -> void:
+	var breaking: bool = path_i < path.size() and path[path_i].z == KFNav.Move.BREAK
+	var walking: bool = not goal_hold and not breaking and not p.charging \
+			and KFNav.feet_cell(p).distance_squared_to(goal) > 9 and s.mode != null \
+			and s.mode.phase == KFConquest.Phase.WAR
+	if not walking or p.pos.distance_to(trap_anchor) > 24.0:
+		trap_anchor = p.pos
+		trap_timer = 0.0
+		return
+	trap_timer += dt
+	if trap_timer > 12.0:
+		it.respawn_request = true
+		trap_timer = 0.0
 
 
 # ------------------------------------------------------------------ helpers

@@ -64,7 +64,7 @@ func _step_bomb(dt: float, world: KFWorldGrid) -> bool:
 	var dy: float = vel.y * dt
 	if _solid_at(world, pos + Vector2(0.0, dy)):
 		if vel.y > 0.0:
-			vel.x *= 0.65
+			vel.x *= 0.3
 		vel.y *= -0.35
 		if absf(vel.y) < 25.0:
 			vel.y = 0.0

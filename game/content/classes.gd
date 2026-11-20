@@ -9,7 +9,7 @@ const COUNT: int = 3
 const NAMES: PackedStringArray = ["knight", "archer", "builder"]
 const LABELS: PackedStringArray = ["KNIGHT", "ARCHER", "BUILDER"]
 const MAX_HEALTH: PackedInt32Array = [10, 6, 6]
-const SPEED: PackedFloat32Array = [1.0, 1.12, 1.0]
+const SPEED: PackedFloat32Array = [1.0, 1.05, 1.0]
 const SPECIAL_COOLDOWN: PackedFloat32Array = [12.0, 15.0, 20.0]
 const SPECIAL_NAMES: PackedStringArray = ["SHIELD RUSH", "ROPE ARROW", "SCAFFOLD"]
 ## Resources a Builder is topped up to on every (re)spawn in a match.

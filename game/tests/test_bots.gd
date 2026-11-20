@@ -51,7 +51,7 @@ func test_flat_ground_is_a_straight_walk() -> void:
 	check(not _moves(path).has(KFNav.Move.JUMP), "no jumps on flat ground")
 
 
-func test_two_high_walls_are_jumped_three_are_not() -> void:
+func test_walls_up_to_three_high_are_climbed_four_are_not() -> void:
 	var w: KFWorldGrid = _world()
 	fill(w, Rect2i(20, GROUND - 2, 1, 2), KFBlocks.STONE)
 	var path: Array[Vector3i] = _nav(w).find_path(Vector2i(10, GROUND - 1), Vector2i(30, GROUND - 1))
@@ -59,8 +59,12 @@ func test_two_high_walls_are_jumped_three_are_not() -> void:
 	check(_moves(path).has(KFNav.Move.JUMP), "by jumping")
 	var w3: KFWorldGrid = _world()
 	fill(w3, Rect2i(20, GROUND - 3, 1, 3), KFBlocks.STONE)
-	var blocked: Array[Vector3i] = _nav(w3).find_path(Vector2i(10, GROUND - 1), Vector2i(30, GROUND - 1))
-	check(not _ends_at(blocked, Vector2i(30, GROUND - 1)), "a three-high wall blocks")
+	check(_ends_at(_nav(w3).find_path(Vector2i(10, GROUND - 1), Vector2i(30, GROUND - 1)), Vector2i(30, GROUND - 1)),
+		"a three-high wall is climbed with a wall hop")
+	var w4: KFWorldGrid = _world()
+	fill(w4, Rect2i(20, GROUND - 4, 1, 4), KFBlocks.STONE)
+	var blocked: Array[Vector3i] = _nav(w4).find_path(Vector2i(10, GROUND - 1), Vector2i(30, GROUND - 1))
+	check(not _ends_at(blocked, Vector2i(30, GROUND - 1)), "a four-high wall blocks")
 	check(_ends_at(blocked, Vector2i(19, GROUND - 1)), "the partial path stops at the wall")
 
 
@@ -84,7 +88,8 @@ func test_ladders_gaps_and_platform_drops() -> void:
 
 func test_doors_open_for_the_own_team_and_break_for_knights() -> void:
 	var w: KFWorldGrid = _world()
-	for y: int in range(GROUND - 3, GROUND):
+	# Four high, so nobody can wall-hop over it.
+	for y: int in range(GROUND - 4, GROUND):
 		w.set_block(20, y, KFBlocks.DOOR_RED)
 	var goal: Vector2i = Vector2i(28, GROUND - 1)
 	check(_ends_at(_nav(w, 0).find_path(Vector2i(12, GROUND - 1), goal), goal), "red walks through red doors")
@@ -98,6 +103,9 @@ func test_bots_follow_paths_with_real_physics() -> void:
 	var w: KFWorldGrid = _world()
 	fill(w, Rect2i(20, GROUND - 2, 1, 2), KFBlocks.STONE)
 	check(_drive(w, 10, Vector2i(30, GROUND - 1), KFClasses.KNIGHT) > 0.0, "walks and jumps a two-high wall")
+	var w3: KFWorldGrid = _world()
+	fill(w3, Rect2i(20, GROUND - 3, 1, 3), KFBlocks.STONE)
+	check(_drive(w3, 10, Vector2i(30, GROUND - 1), KFClasses.KNIGHT) > 0.0, "wall-hops over a three-high wall")
 	var ladder: KFWorldGrid = _world()
 	for y: int in range(GROUND - 8, GROUND):
 		ladder.set_block(20, y, KFBlocks.LADDER)

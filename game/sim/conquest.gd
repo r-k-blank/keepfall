@@ -13,7 +13,7 @@ const WAR_TIME: float = 390.0
 const CAPTURES_TO_WIN: int = 3
 const FLAG_RETURN_TIME: float = 15.0
 const RESPAWN_BUILD: float = 1.0
-const RESPAWN_WAR: float = 4.0
+const RESPAWN_WAR: float = 6.0
 const BARRIER_HALF: float = 24.0
 const FLAG_SIZE: Vector2 = Vector2(8, 14)
 const BASE_RADIUS: float = 80.0
@@ -204,12 +204,26 @@ func _return_home(t: int, by: int) -> void:
 	session.events.append({"type": "flag_returned", "team": t, "by": by})
 
 
+## Leader at the time limit: captures first, then kills as the tie-breaker.
 func _leader() -> int:
-	if score[0] > score[1]:
-		return 0
-	if score[1] > score[0]:
-		return 1
+	if score[0] != score[1]:
+		return 0 if score[0] > score[1] else 1
+	var kills: Array[int] = team_kills()
+	if kills[0] != kills[1]:
+		return 0 if kills[0] > kills[1] else 1
 	return -1
+
+
+func team_kills() -> Array[int]:
+	var kills: Array[int] = [0, 0]
+	for p: KFPlayerSim in session.players:
+		kills[p.team] += p.kills
+	return kills
+
+
+## True when the match ended on the kill tie-breaker rather than captures.
+func won_on_kills() -> bool:
+	return phase == Phase.ENDED and winner >= 0 and score[0] == score[1]
 
 
 func _end(team: int) -> void:

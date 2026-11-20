@@ -108,7 +108,7 @@ func test_bow_draw_stages_set_damage() -> void:
 	aim.aim = KFCombat.ballistic_dir(archer.chest(), enemy.chest(), KFCombat.ARROW_SPEED[2], KFProjectile.ARROW_GRAVITY)
 	_run(s, 40, {archer.id: aim})
 	_run(s, 40)
-	eq(enemy.health, 7, "a fully drawn arrow takes one and a half hearts")
+	eq(enemy.health, 8, "a fully drawn arrow takes one heart")
 
 
 func test_quick_shot_auto_aims_at_the_nearest_visible_enemy() -> void:
@@ -147,7 +147,8 @@ func test_bombs_break_blocks_and_hurt_enemies_only() -> void:
 	s.structure.recompute_all()
 	var bomb: KFProjectile = s.spawn_projectile(KFProjectile.Kind.BOMB, knight, KFWorldGrid.cell_center(Vector2i(30, GROUND - 1)), Vector2.ZERO, 0)
 	KFCombat.explode(s, bomb)
-	eq(s.world.get_block(29, GROUND - 1), KFBlocks.AIR, "dirt next to the bomb is blasted away")
+	eq(s.world.get_damage(29, GROUND - 1), 0, "natural ground is untouched")
+	eq(s.world.get_block(29, GROUND - 1), KFBlocks.DIRT, "so bombs never dig craters")
 	eq(s.world.get_block(31, GROUND - 1), KFBlocks.STONE_BLOCK, "a stone block survives one bomb")
 	eq(s.world.get_damage(31, GROUND - 1), KFCombat.BOMB_BLOCK_DAMAGE, "but it is badly cracked")
 	check(enemy.health < 6, "the enemy in the blast is hurt")

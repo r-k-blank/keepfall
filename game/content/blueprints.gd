@@ -6,8 +6,8 @@ extends RefCounted
 ##
 ## Shapes are written top to bottom. The origin is the bottom-left cell, which
 ## sits on the ground. W wood, S stone, P platform, L ladder, D team door.
-## TOWER: archer perch with team doors at the bottom. GATE: stone wall over a
-## band of team doors. WALL: low crenellated cover that can be jumped onto.
+## TOWER: archer perch with team doors at the bottom. GATE: a stone gatehouse
+## over a column of team doors. WALL: low crenellated cover that can be jumped onto.
 
 const COUNT: int = 3
 const NAMES: PackedStringArray = ["TOWER", "GATE", "WALL"]
@@ -22,12 +22,12 @@ const SHAPES: Array = [
 		"DLD",
 	],
 	[
-		"S.",
 		"SS",
 		"SS",
-		"DD",
-		"DD",
-		"DD",
+		"SS",
+		"D.",
+		"D.",
+		"D.",
 	],
 	[
 		"S.S",
