@@ -30,6 +30,9 @@ var events: Array[Dictionary] = []
 var spawn: Vector2 = Vector2.ZERO
 var seed_text: String = ""
 var tick: int = 0
+var last_dt: float = 1.0 / 30.0
+## Path searches bots may still run this tick (refilled by KFMatch each tick).
+var nav_tokens: int = 1
 var _next_chunk_id: int = 1
 var _next_projectile_id: int = 1
 var _empty_intent: KFIntent = KFIntent.new()
@@ -104,6 +107,7 @@ func respawn_point(p: KFPlayerSim) -> Vector2:
 
 func step(dt: float, intents: Array[KFIntent]) -> void:
 	tick += 1
+	last_dt = dt
 	var frozen: bool = mode != null and mode.phase == KFConquest.Phase.ENDED
 	for i: int in players.size():
 		var p: KFPlayerSim = players[i]

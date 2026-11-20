@@ -7,6 +7,7 @@ const MAX_FALL: float = 420.0
 
 var id: int = 0
 var pos: Vector2 = Vector2.ZERO          ## top-left corner in art pixels
+var prev_pos: Vector2 = Vector2.ZERO
 var vel_y: float = 0.0
 var cells: Array[Vector3i] = []          ## (dx, dy, block id) relative to pos
 var cause_id: int = -1                   ## player whose action dropped it (kill credit)
@@ -16,6 +17,7 @@ var _bottoms: Array[Vector3i] = []
 
 func setup(origin: Vector2i, entries: Array[Vector3i]) -> void:
 	pos = Vector2(origin.x * KFBlocks.TILE, origin.y * KFBlocks.TILE)
+	prev_pos = pos
 	cells = entries
 	var occupied: Dictionary = {}
 	for e: Vector3i in cells:
@@ -28,8 +30,10 @@ func setup(origin: Vector2i, entries: Array[Vector3i]) -> void:
 
 ## Advances the fall. Returns true when the chunk hit something and must shatter.
 func step(dt: float, world: KFWorldGrid) -> bool:
+	prev_pos = pos
+	var vy_start: float = vel_y
 	vel_y = minf(vel_y + GRAVITY * dt, MAX_FALL)
-	var dy: float = vel_y * dt
+	var dy: float = (vy_start + vel_y) * 0.5 * dt
 	var steps: int = maxi(1, ceili(dy))
 	var inc: float = dy / steps
 	for i: int in steps:

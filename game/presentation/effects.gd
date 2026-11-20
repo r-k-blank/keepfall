@@ -4,6 +4,8 @@ extends Node2D
 ## capped so effects never cost more than a fixed budget.
 
 const MAX_PARTICLES: int = 360
+## Lowered on weak phones by the quality check in main.gd.
+var max_particles: int = MAX_PARTICLES
 const GRAVITY: float = 430.0
 
 var world: KFWorldGrid
@@ -21,7 +23,7 @@ func setup(grid: KFWorldGrid) -> void:
 
 func burst(center: Vector2, colors: Array, count: int, speed: float, spread: float = 3.0) -> void:
 	for i: int in count:
-		if _pos.size() >= MAX_PARTICLES:
+		if _pos.size() >= max_particles:
 			return
 		_pos.append(center + Vector2(randf_range(-spread, spread), randf_range(-spread, spread)))
 		var dir: Vector2 = Vector2(randf_range(-1.0, 1.0), randf_range(-1.3, -0.1)).normalized()

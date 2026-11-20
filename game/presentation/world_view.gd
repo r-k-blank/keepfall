@@ -144,7 +144,7 @@ func _process(delta: float) -> void:
 			view.sync()
 	_sync_projectiles()
 	var player: KFPlayerSim = focus_player()
-	camera.follow(player.pos, player.facing, delta)
+	camera.follow(player.prev_pos.lerp(player.pos, Engine.get_physics_interpolation_fraction()), player.facing, delta)
 	background.update_view(camera.view_rect())
 	marker.sync(player, delta)
 
@@ -160,7 +160,7 @@ func _sync_projectiles() -> void:
 			sprite.texture = _arrow_tex
 			add_child(sprite)
 			_projectile_views[proj.id] = sprite
-		sprite.position = proj.pos.round()
+		sprite.position = proj.prev_pos.lerp(proj.pos, Engine.get_physics_interpolation_fraction()).round()
 		if proj.kind == KFProjectile.Kind.BOMB:
 			sprite.texture = _bomb_frames[int(_time * (12.0 if proj.fuse < 0.8 else 5.0)) % 2]
 			sprite.rotation = 0.0

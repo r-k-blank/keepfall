@@ -8,7 +8,7 @@ extends Node
 signal roster_changed
 
 const MAX_CLIENTS: int = 5
-const SNAPSHOT_EVERY: int = 2          ## 30 Hz at 60 Hz physics
+const SNAPSHOT_RATE: int = 30          ## snapshots per second
 const MAX_QUEUE: int = 6
 
 var game: KFMatch
@@ -116,14 +116,14 @@ func after_step(events: Array[Dictionary]) -> void:
 	if not changes.is_empty() or not events.is_empty():
 		var delta: PackedByteArray = KFNetCodec.encode_delta(changes, events)
 		_send_all(delta, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
-	if s.tick % SNAPSHOT_EVERY == 0:
+	if s.tick % maxi(1, Engine.physics_ticks_per_second / SNAPSHOT_RATE) == 0:
 		for peer_id: int in clients:
 			var snap: PackedByteArray = KFNetCodec.encode_snapshot(s, int(clients[peer_id]["last_seq"]))
 			(multiplayer as SceneMultiplayer).send_bytes(snap, peer_id, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 1)
 
 
 func _advertise() -> void:
-	_discovery_timer -= 1.0 / 60.0
+	_discovery_timer -= 1.0 / Engine.physics_ticks_per_second
 	if _discovery_timer > 0.0 or _discovery == null:
 		return
 	_discovery_timer = 1.0

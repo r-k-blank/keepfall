@@ -111,7 +111,7 @@ func sync(p: KFPlayerSim, delta: float, flag_texture: Texture2D) -> void:
 	if not p.alive:
 		_last_health = -1
 		return
-	position = p.pos.round()
+	position = p.prev_pos.lerp(p.pos, Engine.get_physics_interpolation_fraction()).round()
 	var flip: bool = p.facing < 0
 	sprite.flip_h = flip
 	sprite.offset = Vector2(-(_frame_w - _anchor.x), -_anchor.y) if flip else -_anchor

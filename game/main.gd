@@ -34,6 +34,10 @@ var profile: KFProfile
 var _recorded: bool = false
 var _takes: int = 0
 var _tip_cooldown: float = 0.0
+var _bench: Dictionary = {}
+var _quality_time: float = 0.0
+var _quality_frames: int = 0
+var low_quality: bool = false
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -61,6 +65,7 @@ func _ready() -> void:
 	audio = KFAudio.new()
 	add_child(audio)
 	ui.overlay.sound_on = audio.sound_on
+	_load_quality()
 	profile = KFProfile.load_or_new()
 	profile.refresh_quests(KFProfile.today())
 	ui.overlay.profile = profile
@@ -68,7 +73,12 @@ func _ready() -> void:
 		ui.overlay.chosen_class = maxi(0, KFClasses.NAMES.find(String(_args["class"])))
 	if _args.has("difficulty"):
 		ui.overlay.difficulty = clampi(int(_args["difficulty"]), 0, KFBot.LEVELS.size() - 1)
-	if _args.has("server"):
+	if _args.has("bench"):
+		_args["seed"] = "BENCH"
+		_args["follow"] = 0
+		_start_attract()
+		_bench = {"frames": 0, "process": 0.0, "physics": 0.0, "ticks": 0, "start": Time.get_ticks_msec(), "worst": 0.0}
+	elif _args.has("server"):
 		_start_server()
 	elif _args.has("demo") or _args.has("sandbox"):
 		_start_sandbox()
@@ -230,6 +240,7 @@ func _build_view() -> void:
 	world_view = KFWorldView.new()
 	pixel_view.viewport.add_child(world_view)
 	world_view.setup(session, focus_id)
+	world_view.effects.max_particles = 140 if low_quality else KFEffects.MAX_PARTICLES
 	ui.touch.cancel_all()
 
 
@@ -325,6 +336,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	if not _bench.is_empty():
+		_bench_frame(delta)
 	var focus: KFPlayerSim = session.player_by_id(focus_id)
 	if state == State.MENU:
 		focus = _attract_focus()
@@ -337,6 +350,7 @@ func _process(delta: float) -> void:
 			_record_result()
 		if not ended:
 			_tips(delta, focus)
+			_check_quality(delta)
 		if ended:
 			_end_timer += delta
 			if _end_timer > 2.0 and ui.overlay.screen != KFOverlay.Screen.RESULTS:
@@ -359,6 +373,41 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE and state != State.MENU:
 		_on_overlay("resume" if paused else "pause")
+
+
+## Weak phones: if a match runs under 45 FPS for its first seconds, cap the
+## frame rate at a steady 30 (the simulation runs at 30 Hz anyway) and draw
+## less. Remembered for the next launch.
+func _check_quality(delta: float) -> void:
+	if low_quality or _bench.size() > 0:
+		return
+	_quality_time += delta
+	_quality_frames += 1
+	if _quality_time < 6.0:
+		return
+	var fps: float = _quality_frames / _quality_time
+	_quality_time = 0.0
+	_quality_frames = 0
+	if fps < 45.0:
+		_set_low_quality(true)
+		var cfg: ConfigFile = ConfigFile.new()
+		cfg.load(KFAudio.SETTINGS_PATH)
+		cfg.set_value("video", "low", true)
+		cfg.save(KFAudio.SETTINGS_PATH)
+
+
+func _load_quality() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(KFAudio.SETTINGS_PATH) == OK and bool(cfg.get_value("video", "low", false)):
+		_set_low_quality(true)
+
+
+func _set_low_quality(on: bool) -> void:
+	low_quality = on
+	Engine.max_fps = 30 if on else 0
+	ui.hud.redraw_rate = 10.0 if on else 20.0
+	if world_view != null:
+		world_view.effects.max_particles = 140 if on else KFEffects.MAX_PARTICLES
 
 
 func _new_match_bookkeeping() -> void:
@@ -423,6 +472,25 @@ func _tips(delta: float, focus: KFPlayerSim) -> void:
 			ui.hud.show_tip(String(tip[1]))
 			_tip_cooldown = 9.0
 			return
+
+
+## --bench=SECONDS: watch a fixed bot match and report where frame time goes.
+func _bench_frame(delta: float) -> void:
+	_bench["frames"] = int(_bench["frames"]) + 1
+	_bench["process"] = float(_bench["process"]) + Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	_bench["physics"] = float(_bench["physics"]) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	_bench["worst"] = maxf(float(_bench["worst"]), delta * 1000.0)
+	var seconds: float = (Time.get_ticks_msec() - int(_bench["start"])) / 1000.0
+	if seconds < float(_args["bench"]):
+		return
+	var frames: int = int(_bench["frames"])
+	var ticks: int = maxi(1, session.tick)
+	print("BENCH %d frames in %.1f s (%.1f FPS), sim ticks %d" % [frames, seconds, frames / seconds, ticks])
+	print("  _process  %.3f ms/frame   _physics_process %.3f ms/frame   worst frame %.1f ms" % [
+		float(_bench["process"]) / frames, float(_bench["physics"]) / frames, float(_bench["worst"])])
+	print("  bots %.3f ms/tick   session.step %.3f ms/tick" % [game.bot_usec / 1000.0 / ticks, game.sim_usec / 1000.0 / ticks])
+	print("  particles %d  projectiles %d" % [world_view.effects.count(), session.projectiles.size()])
+	get_tree().quit()
 
 
 func _music_for_state() -> String:

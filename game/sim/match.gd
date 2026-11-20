@@ -14,6 +14,9 @@ var human_id: int = -1
 var config: Dictionary = {}
 ## Optional source of intents for remote players (LAN host): func(id) -> KFIntent or null.
 var external_intents: Callable = Callable()
+## Profiling counters (microseconds) read by the --bench mode.
+var bot_usec: int = 0
+var sim_usec: int = 0
 
 
 func setup(cfg: Dictionary) -> void:
@@ -56,6 +59,8 @@ func human() -> KFPlayerSim:
 
 func step(dt: float, human_intent: KFIntent = null) -> void:
 	var intents: Array[KFIntent] = []
+	var t0: int = Time.get_ticks_usec()
+	session.nav_tokens = 1
 	for p: KFPlayerSim in session.players:
 		if bots.has(p.id):
 			var bot: KFBot = bots[p.id]
@@ -65,7 +70,10 @@ func step(dt: float, human_intent: KFIntent = null) -> void:
 		else:
 			var remote: KFIntent = external_intents.call(p.id) if external_intents.is_valid() else null
 			intents.append(remote if remote != null else KFIntent.new())
+	var t1: int = Time.get_ticks_usec()
 	session.step(dt, intents)
+	bot_usec += t1 - t0
+	sim_usec += Time.get_ticks_usec() - t1
 
 
 func finished() -> bool:

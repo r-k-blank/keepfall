@@ -29,7 +29,7 @@ func setup(source: KFFallingChunk, terrain_texture: Texture2D) -> void:
 
 
 func sync() -> void:
-	position = chunk.pos.round()
+	position = chunk.prev_pos.lerp(chunk.pos, Engine.get_physics_interpolation_fraction()).round()
 
 
 func _draw() -> void:

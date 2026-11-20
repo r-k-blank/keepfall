@@ -16,6 +16,9 @@ var show_fps: bool = true
 var show_special: bool = false
 var net_status: String = ""
 var _tip: String = ""
+## Redraws per second; text drawing is the costliest UI work on weak phones.
+var redraw_rate: float = 20.0
+var _redraw_wait: float = 0.0
 var _tip_time: float = 0.0
 var _tex: Dictionary = {}
 var _keys: PackedStringArray = ["wood", "stone", "gold"]
@@ -67,6 +70,7 @@ func show_tip(text: String) -> void:
 
 
 func _announce(text: String, color: Color, seconds: float) -> void:
+	_redraw_wait = 0.0
 	_banner = text
 	_banner_color = color
 	_banner_time = seconds
@@ -82,7 +86,10 @@ func _process(delta: float) -> void:
 			_feed.remove_at(i)
 		else:
 			i += 1
-	queue_redraw()
+	_redraw_wait -= delta
+	if _redraw_wait <= 0.0:
+		_redraw_wait = 1.0 / redraw_rate
+		queue_redraw()
 
 
 func _draw() -> void:

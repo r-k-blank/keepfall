@@ -37,6 +37,7 @@ var team: int = 0
 var cls: int = KFClasses.BUILDER
 var next_cls: int = KFClasses.BUILDER
 var pos: Vector2 = Vector2.ZERO
+var prev_pos: Vector2 = Vector2.ZERO   ## position at the start of the last step (render interpolation)
 var vel: Vector2 = Vector2.ZERO
 var facing: int = 1
 var grounded: bool = false
@@ -135,6 +136,7 @@ func spawn_as(new_cls: int, at: Vector2) -> void:
 	health = max_health
 	alive = true
 	pos = at
+	prev_pos = at
 	vel = Vector2.ZERO
 	grounded = false
 	climbing = false
@@ -174,6 +176,7 @@ func speed_factor() -> float:
 
 
 func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
+	prev_pos = pos
 	tool_timer = maxf(0.0, tool_timer - dt)
 	swing_timer = maxf(0.0, swing_timer - dt)
 	drop_timer = maxf(0.0, drop_timer - dt)
@@ -233,6 +236,7 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 		jump_cut_ready = false
 
 	var speed: float = RUN_SPEED * speed_factor()
+	var vy_start: float = vel.y
 	if rush_timer > 0.0:
 		rush_timer = maxf(0.0, rush_timer - dt)
 		vel.x = facing * KFCombat.RUSH_SPEED
@@ -260,9 +264,15 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 	var fall_speed: float = vel.y
 	var was_grounded: bool = grounded
 	var skip: int = drop_row if drop_timer > 0.0 else -1
-	var res: Dictionary = KFBody.move(world, pos, vel, SIZE, dt, grounded and not climbing, skip, team)
+	# Trapezoidal step (average of start and end velocity): exact under
+	# constant gravity, so jump heights are the same at any tick rate.
+	var move_vel: Vector2 = vel if climbing else Vector2(vel.x, (vy_start + vel.y) * 0.5)
+	var res: Dictionary = KFBody.move(world, pos, move_vel, SIZE, dt, grounded and not climbing, skip, team)
 	pos = res["pos"]
-	vel = res["vel"]
+	var res_vel: Vector2 = res["vel"]
+	vel.x = res_vel.x
+	if res_vel.y == 0.0 and move_vel.y != 0.0:
+		vel.y = 0.0
 	grounded = res["grounded"]
 	if grounded and not was_grounded and not climbing and fall_speed >= FALL_HURT_SPEED:
 		pending_fall_damage = 1 + int((fall_speed - FALL_HURT_SPEED) / 20.0)

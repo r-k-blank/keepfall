@@ -147,7 +147,7 @@ func _apply_snapshot(bytes: PackedByteArray) -> void:
 	if me == null or not me.alive:
 		return
 	for entry: Dictionary in _pending:
-		me.step_motion(entry["intent"], 1.0 / 60.0, session.world)
+		me.step_motion(entry["intent"], 1.0 / Engine.physics_ticks_per_second, session.world)
 	# Hide tiny corrections: blend toward the reconciled position.
 	if predicted.distance_to(me.pos) < 6.0:
 		me.pos = predicted.lerp(me.pos, 0.35)

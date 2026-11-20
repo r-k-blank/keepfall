@@ -8,7 +8,7 @@ extends SceneTree
 ## --strict exits with code 1 when a bot gets stuck, a side wins every match,
 ## or a simulation tick is over budget.
 
-const DT: float = 1.0 / 60.0
+const DT: float = 1.0 / 30.0
 const STUCK_SECONDS: float = 25.0
 const TICK_BUDGET_MS: float = 8.0
 
@@ -50,7 +50,7 @@ func _run() -> void:
 		var ticks: int = 0
 		var takes: int = 0
 		var match_ms: float = 0.0
-		var limit: int = int((build_time + war_time) * 60.0) + 120
+		var limit: int = int((build_time + war_time) / DT) + 120
 		while not m.finished() and ticks < limit:
 			var t0: int = Time.get_ticks_usec()
 			m.step(DT)
@@ -64,7 +64,7 @@ func _run() -> void:
 				elif e["type"] == "killed" and int(e["killer"]) >= 0:
 					var killer_cls: int = m.session.player_by_id(int(e["killer"])).cls
 					matrix[killer_cls][m.session.player_by_id(int(e["victim"])).cls] += 1
-			if ticks % 30 == 0:
+			if ticks % 15 == 0:
 				_track_stuck(m, ticks, last_moved, last_pos, stuck_ids)
 		total_ms += match_ms
 		total_ticks += ticks
@@ -85,7 +85,7 @@ func _run() -> void:
 			var p: KFPlayerSim = m.session.player_by_id(id)
 			notes += "%s %s stuck at %s; " % [["RED", "BLUE"][p.team], KFClasses.LABELS[p.cls], str(stuck_ids[id])]
 		print("%-10s %-7s %-6s %-6s %-6d %-7d %-8s %-6d %-9.3f %s" % [seed_text, ["RED", "BLUE"][winner] if winner >= 0 else "DRAW",
-			"%d:%d" % [mode.score[0], mode.score[1]], "%ds" % int(ticks / 60.0), takes, kills, "%d/%d" % [blocks[0], blocks[1]],
+			"%d:%d" % [mode.score[0], mode.score[1]], "%ds" % int(ticks * DT), takes, kills, "%d/%d" % [blocks[0], blocks[1]],
 			stuck_ids.size(), match_ms / maxf(1.0, ticks), notes])
 
 	print("")
@@ -98,7 +98,7 @@ func _run() -> void:
 		print("  %-8s %30d %6d %7d" % [KFClasses.LABELS[c], matrix[c][0], matrix[c][1], matrix[c][2]])
 	var avg: float = total_ms / maxf(1.0, total_ticks)
 	print("Simulation: %.3f ms per tick on average, worst %.2f ms (budget %.1f ms), %.0fx real time" % [
-		avg, worst_tick, TICK_BUDGET_MS, (1000.0 / 60.0) / maxf(0.001, avg)])
+		avg, worst_tick, TICK_BUDGET_MS, (DT * 1000.0) / maxf(0.001, avg)])
 	print("Stuck bots: %d" % total_stuck)
 	var failed: bool = total_stuck > 0 or worst_tick > TICK_BUDGET_MS * 4.0
 	if matches >= 4 and (wins[0] == matches or wins[1] == matches):
@@ -118,7 +118,7 @@ func _track_stuck(m: KFMatch, ticks: int, last_moved: Dictionary, last_pos: Dict
 			last_pos[id] = p.pos
 			last_moved[id] = ticks
 			continue
-		if (ticks - int(last_moved[id])) / 60.0 > STUCK_SECONDS and not stuck.has(id):
+		if (ticks - int(last_moved[id])) * DT > STUCK_SECONDS and not stuck.has(id):
 			stuck[id] = KFNav.feet_cell(p)
 
 

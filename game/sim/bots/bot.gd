@@ -8,7 +8,9 @@ enum Role { ATTACK, DEFEND }
 
 const THINK_INTERVAL: float = 0.25
 const REPATH_INTERVAL: float = 2.0
-const WAYPOINT_SPAN: int = 36
+const WAYPOINT_SPAN: int = 26
+## Nodes a path search may expand per tick (all bots share one search slot).
+const SEARCH_SLICE: int = 40
 const LEVELS: Array[Dictionary] = [
 	{"name": "EASY", "reaction": 0.55, "aim_error": 0.35, "block": 0.15, "power": 0.35, "range": 0.75},
 	{"name": "NORMAL", "reaction": 0.32, "aim_error": 0.22, "block": 0.4, "power": 0.55, "range": 1.0},
@@ -62,6 +64,8 @@ var unreachable: KFPlayerSim = null
 var unreachable_timer: float = 0.0
 var chasing: bool = false
 var watched_draws: Dictionary = {}       ## archer id -> action serial already judged
+var _search: KFPathSearch = null         ## a path search in progress (sliced over ticks)
+var _search_chasing: bool = false
 var retreat_timer: float = 0.0
 var retreat_dir: float = 0.0
 ## Set by go_to(): the bot walks to a fixed cell and ignores objectives (tests, demos).
@@ -98,6 +102,7 @@ func think(dt: float) -> KFIntent:
 	repath_timer -= dt
 	if think_timer <= 0.0:
 		think_timer = THINK_INTERVAL + rng.randf() * 0.05
+		nav.refresh()
 		_decide()
 	shot_pause = maxf(0.0, shot_pause - dt)
 	if retreat_timer > 0.0:
@@ -125,6 +130,7 @@ func go_to(cell: Vector2i) -> void:
 	goal = cell
 	goal_hold = true
 	repath_timer = 0.0
+	_search = null
 
 
 # ------------------------------------------------------------------ decisions
@@ -274,6 +280,7 @@ func _set_goal(cell: Vector2i, hold: bool) -> void:
 	if cell.distance_squared_to(goal) > 4 or path.is_empty():
 		goal = cell
 		repath_timer = 0.0
+		_search = null
 	goal = cell
 
 
@@ -516,18 +523,36 @@ func _move(it: KFIntent) -> void:
 			it.move.x = signf(tx - p.pos.x) * 0.5
 		return
 	# Bots take turns to search paths so several never search on the same tick.
-	var my_turn: bool = (s.tick + p.id * 3) % 6 == 0
-	if my_turn and (repath_timer <= 0.0 or path_i >= path.size() and feet != goal):
+	# Path searches are the only expensive bot work: at most one per tick for
+	# all bots together (a shared token), so a phone never gets a spike.
+	# A finished (or empty) path may replan early, but never more than twice a
+	# second: unreachable goals would otherwise search on every tick.
+	var wants: bool = repath_timer <= 0.0 or (path_i >= path.size() and feet != goal and repath_timer < REPATH_INTERVAL - 0.5)
+	if (_search != null or wants) and s.nav_tokens > 0:
+		s.nav_tokens -= 1
 		_replan(feet)
 	_follow(it, feet)
 
 
+## Advances (or starts) the sliced path search; the old path is followed
+## until the new one is ready.
 func _replan(feet: Vector2i) -> void:
-	var waypoint: Vector2i = _waypoint(feet)
-	path = nav.find_path(feet, waypoint)
+	if _search == null:
+		_search = KFPathSearch.new()
+		_search.start(nav, feet, _waypoint(feet), KFNav.NODE_LIMIT)
+		_search_chasing = chasing
+		repath_timer = REPATH_INTERVAL + rng.randf() * 0.5
+	if not _search.step(SEARCH_SLICE):
+		return
+	var waypoint: Vector2i = _search.goal
+	path = _search.result()
+	_search = null
 	path_i = 0
+	for k: int in mini(path.size(), 6):
+		if path[k].x == feet.x and path[k].y == feet.y:
+			path_i = k + 1
 	var end: Vector2i = feet if path.is_empty() else Vector2i(path[-1].x, path[-1].y)
-	if chasing and target != null and end.distance_squared_to(waypoint) > 9:
+	if _search_chasing and target != null and end.distance_squared_to(waypoint) > 9:
 		# Can't get there (up a wall, down a pit): leave that enemy alone a while.
 		unreachable = target
 		unreachable_timer = 5.0
@@ -591,7 +616,7 @@ func _break(it: KFIntent, node: Vector3i) -> void:
 		return
 	var side: float = signf(node.x * KFBlocks.TILE + 4.0 - p.pos.x)
 	it.move.x = side * 0.25
-	break_timer += 1.0 / 60.0
+	break_timer += s.last_dt
 	if break_timer > 8.0:
 		break_timer = 0.0
 		repath_timer = 0.0

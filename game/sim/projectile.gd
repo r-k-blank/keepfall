@@ -16,6 +16,7 @@ var kind: int = Kind.ARROW
 var owner_id: int = -1
 var team: int = 0
 var pos: Vector2 = Vector2.ZERO
+var prev_pos: Vector2 = Vector2.ZERO
 var vel: Vector2 = Vector2.ZERO
 var damage: int = 1
 var alive: bool = true
@@ -28,15 +29,17 @@ var stuck_cell: Vector2i = Vector2i.ZERO
 
 ## Moves the projectile. Returns true on the tick it hits a block.
 func step(dt: float, world: KFWorldGrid) -> bool:
+	prev_pos = pos
 	life -= dt
 	if kind == Kind.BOMB:
 		fuse -= dt
 		return _step_bomb(dt, world)
 	if stuck:
 		return false
+	var vy_start: float = vel.y
 	vel.y += ARROW_GRAVITY * dt
 	angle = vel.angle()
-	var delta: Vector2 = vel * dt
+	var delta: Vector2 = Vector2(vel.x, (vy_start + vel.y) * 0.5) * dt
 	var steps: int = maxi(1, ceili(delta.length() / 2.0))
 	var inc: Vector2 = delta / steps
 	for i: int in steps:
