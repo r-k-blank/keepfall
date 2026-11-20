@@ -28,6 +28,8 @@ var in_match: bool = false
 var sound_on: bool = true
 ## One line under the title for network status and errors.
 var status: String = ""
+var profile: KFProfile
+var rewards: Dictionary = {}
 var _buttons: Dictionary = {}          # id -> Rect2
 var _labels: Dictionary = {}           # id -> String
 var _selected: Dictionary = {}         # id -> bool
@@ -153,6 +155,7 @@ func _draw() -> void:
 			if _buttons.has("class_0"):
 				_text_center("CHOOSE YOUR CLASS", Vector2(size.x * 0.5, (_buttons["class_0"] as Rect2).position.y - 11.0), DIM)
 			_text_center(version, Vector2(size.x * 0.5, size.y - 9), DIM)
+			_draw_profile_panel()
 		Screen.DEAD:
 			_text_center("NEXT LIFE AS", Vector2(size.x * 0.5, 90), DIM)
 		Screen.PAUSE:
@@ -199,7 +202,10 @@ func _draw_results() -> void:
 	if m.won_on_kills():
 		var kills: Array[int] = m.team_kills()
 		_text_center("WON ON KILLS %d : %d" % [kills[0], kills[1]], Vector2(size.x * 0.5, 54), DIM)
-	var x0: float = floorf(size.x * 0.5 - 120)
+	var wide: bool = size.x >= 420.0 and not rewards.is_empty()
+	var x0: float = floorf(size.x * 0.5 - 120) if not wide else 8.0
+	if wide:
+		_draw_rewards(size.x - 140.0, 62.0)
 	var y: float = 62.0
 	var cols: Array[float] = [0.0, 84.0, 140.0, 168.0, 196.0, 222.0]
 	for i: int in 6:
@@ -220,6 +226,49 @@ func _draw_results() -> void:
 				KFPixelText.draw(self, "MVP", Vector2(x0 + cols[5], y), GOLD)
 			y += 9.0
 		y += 4.0
+
+
+func _draw_profile_panel() -> void:
+	if profile == null or size.x < 360:
+		return
+	var x: float = 6.0
+	var y: float = 82.0
+	var w: float = floorf(size.x * 0.5) - 92.0
+	if w < 96.0:
+		return
+	draw_rect(Rect2(x - 2, y - 3, w + 4, 74), Color(0.1, 0.08, 0.14, 0.6))
+	KFPixelText.draw(self, "LEVEL %d" % profile.level(), Vector2(x, y), GOLD)
+	KFPixelText.draw(self, profile.title(), Vector2(x, y + 8), TEXT)
+	var prog: Vector2i = profile.level_progress()
+	draw_rect(Rect2(x, y + 16, w, 3), Color(0.2, 0.16, 0.22))
+	draw_rect(Rect2(x, y + 16, w * float(prog.x) / maxf(1.0, prog.y), 3), GOLD)
+	KFPixelText.draw(self, "DAILY QUESTS", Vector2(x, y + 24), DIM)
+	var qy: float = y + 33
+	for q: Dictionary in profile.quests:
+		var done: bool = bool(q["done"])
+		var line: String = KFProfile.quest_text(q)
+		KFPixelText.draw(self, line, Vector2(x, qy), Color(0.6, 0.9, 0.6) if done else TEXT)
+		var tally: String = "OK" if done else "%d/%d" % [int(q["progress"]), int(q["goal"])]
+		KFPixelText.draw(self, tally, Vector2(x + w - KFPixelText.width(tally), qy + 7), GOLD if done else DIM)
+		qy += 14
+
+
+func _draw_rewards(x: float, y: float) -> void:
+	if rewards.is_empty() or profile == null:
+		return
+	KFPixelText.draw(self, "REWARDS", Vector2(x, y), GOLD)
+	var ly: float = y + 9
+	for line: Array in rewards.get("lines", []):
+		KFPixelText.draw(self, String(line[0]), Vector2(x, ly), TEXT)
+		var value: String = "+%d" % int(line[1])
+		KFPixelText.draw(self, value, Vector2(x + 128 - KFPixelText.width(value), ly), GOLD)
+		ly += 8
+	ly += 3
+	var level_line: String = "LEVEL %d  %s" % [profile.level(), "LEVEL UP!" if bool(rewards.get("level_up", false)) else ""]
+	KFPixelText.draw(self, level_line, Vector2(x, ly), GOLD)
+	var prog: Vector2i = profile.level_progress()
+	draw_rect(Rect2(x, ly + 8, 128, 3), Color(0.2, 0.16, 0.22))
+	draw_rect(Rect2(x, ly + 8, 128.0 * float(prog.x) / maxf(1.0, prog.y), 3), GOLD)
 
 
 func _mvp() -> KFPlayerSim:

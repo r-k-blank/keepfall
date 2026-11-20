@@ -30,6 +30,10 @@ var input: KFInputRouter
 var audio: KFAudio
 var host: KFNetHost
 var client: KFNetClient
+var profile: KFProfile
+var _recorded: bool = false
+var _takes: int = 0
+var _tip_cooldown: float = 0.0
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -57,6 +61,9 @@ func _ready() -> void:
 	audio = KFAudio.new()
 	add_child(audio)
 	ui.overlay.sound_on = audio.sound_on
+	profile = KFProfile.load_or_new()
+	profile.refresh_quests(KFProfile.today())
+	ui.overlay.profile = profile
 	if _args.has("class"):
 		ui.overlay.chosen_class = maxi(0, KFClasses.NAMES.find(String(_args["class"])))
 	if _args.has("difficulty"):
@@ -99,6 +106,7 @@ func _start_match(cls: int, lan_host: bool = false) -> void:
 	session = game.session
 	focus_id = game.human_id
 	state = State.MATCH
+	_new_match_bookkeeping()
 	if lan_host:
 		host = KFNetHost.new()
 		add_child(host)
@@ -158,6 +166,7 @@ func _on_joined(replica: KFSession, player_id: int) -> void:
 	session = replica
 	focus_id = player_id
 	state = State.CLIENT
+	_new_match_bookkeeping()
 	paused = false
 	ui.overlay.status = ""
 	ui.overlay.in_match = true
@@ -227,6 +236,7 @@ func _on_overlay(id: String) -> void:
 			ui.overlay.show_screen(KFOverlay.Screen.NONE)
 		"menu":
 			paused = false
+			profile.refresh_quests(KFProfile.today())
 			_start_attract()
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 		_:
@@ -271,6 +281,8 @@ func _physics_process(delta: float) -> void:
 		events.append_array(client.take_events())
 	if host != null:
 		host.after_step(events)
+	if state == State.MATCH or state == State.CLIENT:
+		_track_match(events)
 	world_view.consume(events)
 	ui.hud.consume(events)
 	var focus: KFPlayerSim = session.player_by_id(focus_id)
@@ -286,6 +298,10 @@ func _process(delta: float) -> void:
 	audio.play_music(_music_for_state())
 	if state == State.MATCH or state == State.CLIENT:
 		var ended: bool = session.mode.phase == KFConquest.Phase.ENDED
+		if ended and not _recorded:
+			_record_result()
+		if not ended:
+			_tips(delta, focus)
 		if ended:
 			_end_timer += delta
 			if _end_timer > 2.0 and ui.overlay.screen != KFOverlay.Screen.RESULTS:
@@ -303,6 +319,70 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE and state != State.MENU:
 		_on_overlay("resume" if paused else "pause")
+
+
+func _new_match_bookkeeping() -> void:
+	_recorded = false
+	_takes = 0
+	_tip_cooldown = 3.0
+	ui.overlay.rewards = {}
+
+
+func _track_match(events: Array[Dictionary]) -> void:
+	for e: Dictionary in events:
+		if e["type"] == "flag_taken" and int(e["by"]) == focus_id:
+			_takes += 1
+
+
+## Banks XP and quest progress for the player once per finished match.
+func _record_result() -> void:
+	_recorded = true
+	var me: KFPlayerSim = session.player_by_id(focus_id)
+	var m: KFConquest = session.mode
+	var best: KFPlayerSim = null
+	var best_score: int = -1
+	for p: KFPlayerSim in session.players:
+		var score: int = p.captures * 5 + p.kills * 2 - p.deaths + p.blocks_placed / 10
+		if score > best_score:
+			best = p
+			best_score = score
+	var result: Dictionary = {"won": m.winner == me.team, "draw": m.winner < 0, "cls": me.cls, "kills": me.kills,
+		"deaths": me.deaths, "captures": me.captures, "takes": _takes, "blocks": me.blocks_placed, "mvp": best == me}
+	profile.refresh_quests(KFProfile.today())
+	ui.overlay.rewards = profile.record_match(result)
+	profile.save()
+
+
+## First-match tips, each shown once ever.
+func _tips(delta: float, focus: KFPlayerSim) -> void:
+	_tip_cooldown -= delta
+	if _tip_cooldown > 0.0 or focus == null or not focus.alive:
+		return
+	var m: KFConquest = session.mode
+	var wanted: Array = []
+	if m.phase == KFConquest.Phase.BUILD:
+		wanted.append(["build", "BUILD PHASE: GET READY BEHIND THE BARRIER"])
+	match focus.cls:
+		KFClasses.KNIGHT:
+			wanted.append(["charge", "HOLD ATTACK TO CHARGE A HEAVY SLASH"])
+			wanted.append(["shield", "HOLD THE SHIELD BUTTON TO BLOCK BLOWS AND ARROWS"])
+			wanted.append(["bomb", "BOMBS WRECK ENEMY DOORS AND WALLS"])
+		KFClasses.ARCHER:
+			wanted.append(["draw", "HOLD TO DRAW, DRAG TO AIM, RELEASE TO SHOOT"])
+			wanted.append(["rope", "SPECIAL: A ROPE ARROW YOU CAN CLIMB"])
+		KFClasses.BUILDER:
+			wanted.append(["blueprint", "PICK A BLUEPRINT, TAP THE GROUND TO RAISE IT"])
+			wanted.append(["door", "TEAM DOORS LET ONLY YOUR TEAM THROUGH"])
+	if m.phase == KFConquest.Phase.WAR:
+		wanted.append(["flag", "BRING THEIR FLAG TO YOURS TO SCORE"])
+		wanted.append(["walljump", "JUMP AGAIN AGAINST A WALL TO CLIMB HIGHER"])
+	for tip: Array in wanted:
+		if not profile.tips_seen.has(tip[0]):
+			profile.tips_seen[tip[0]] = true
+			profile.save()
+			ui.hud.show_tip(String(tip[1]))
+			_tip_cooldown = 9.0
+			return
 
 
 func _music_for_state() -> String:

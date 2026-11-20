@@ -15,6 +15,8 @@ var session: KFSession
 var show_fps: bool = true
 var show_special: bool = false
 var net_status: String = ""
+var _tip: String = ""
+var _tip_time: float = 0.0
 var _tex: Dictionary = {}
 var _keys: PackedStringArray = ["wood", "stone", "gold"]
 var _feed: Array[Dictionary] = []
@@ -59,6 +61,11 @@ func consume(events: Array[Dictionary]) -> void:
 				_announce("%s SCORES!" % KFTeams.LABELS[scorer], KFTeams.COLORS[scorer].lightened(0.25), 2.8)
 
 
+func show_tip(text: String) -> void:
+	_tip = text
+	_tip_time = 6.0
+
+
 func _announce(text: String, color: Color, seconds: float) -> void:
 	_banner = text
 	_banner_color = color
@@ -67,6 +74,7 @@ func _announce(text: String, color: Color, seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	_banner_time = maxf(0.0, _banner_time - delta)
+	_tip_time = maxf(0.0, _tip_time - delta)
 	var i: int = 0
 	while i < _feed.size():
 		_feed[i]["t"] = float(_feed[i]["t"]) - delta
@@ -91,6 +99,13 @@ func _draw() -> void:
 		var c: Color = _banner_color
 		c.a = a
 		_text_big(_banner, Vector2(size.x * 0.5, 54.0), 2, c)
+	if _tip_time > 0.0 and player.alive:
+		var w: float = KFPixelText.width(_tip) + 12.0
+		var a: float = clampf(_tip_time, 0.0, 1.0)
+		var r: Rect2 = Rect2(roundf(size.x * 0.5 - w * 0.5), 36, w, 11)
+		draw_rect(r, Color(0.1, 0.08, 0.14, 0.75 * a))
+		draw_rect(r.grow(-0.5), Color(1.0, 0.84, 0.37, 0.8 * a), false, 1.0)
+		KFPixelText.draw(self, _tip, r.position + Vector2(6, 3), Color(0.98, 0.96, 0.9, a))
 	if not player.alive:
 		_text_big("RESPAWN IN %d" % ceili(maxf(0.0, player.respawn_timer)), Vector2(size.x * 0.5, 74.0), 2, TEXT)
 	if show_special and player.alive:
