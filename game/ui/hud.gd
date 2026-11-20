@@ -18,6 +18,8 @@ var net_status: String = ""
 var _tip: String = ""
 ## Redraws per second; text drawing is the costliest UI work on weak phones.
 var redraw_rate: float = 20.0
+## The camera's view of the world in art pixels (UI pixels match art pixels).
+var view_rect: Rect2 = Rect2()
 var _redraw_wait: float = 0.0
 var _tip_time: float = 0.0
 var _tex: Dictionary = {}
@@ -100,6 +102,7 @@ func _draw() -> void:
 		_draw_resources()
 	if session != null and session.mode != null:
 		_draw_score(session.mode)
+		_draw_flag_markers(session.mode)
 	_draw_feed()
 	if _banner_time > 0.0:
 		var a: float = clampf(_banner_time * 2.0, 0.0, 1.0)
@@ -177,6 +180,30 @@ func _draw_score(m: KFConquest) -> void:
 			var x: float = cx - 52 if team == 0 else cx + 44
 			if fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
 				draw_texture(icon, Vector2(x, 10), Color(1, 1, 1, 0.8))
+
+
+## Arrows at the screen edge toward flags that are out of view, with the
+## distance in tiles, so the objective is never lost.
+func _draw_flag_markers(m: KFConquest) -> void:
+	if view_rect.size == Vector2.ZERO or m.phase != KFConquest.Phase.WAR:
+		return
+	var center: Vector2 = view_rect.get_center()
+	for team: int in 2:
+		var at: Vector2 = m.flag_pos[team] + Vector2(0, -8)
+		if view_rect.grow(-6.0).has_point(at):
+			continue
+		var dir: Vector2 = (at - center).normalized()
+		var half: Vector2 = size * 0.5 - Vector2(16, 18)
+		var t: float = minf(absf(half.x / dir.x) if dir.x != 0.0 else INF, absf(half.y / dir.y) if dir.y != 0.0 else INF)
+		var spot: Vector2 = (size * 0.5 + dir * t).round()
+		var color: Color = KFTeams.COLORS[team]
+		var tip: Vector2 = spot + dir * 9.0
+		var side: Vector2 = Vector2(-dir.y, dir.x) * 4.0
+		draw_colored_polygon(PackedVector2Array([tip, spot + dir * 4.0 + side, spot + dir * 4.0 - side]), color)
+		var icon: Texture2D = _tex["icon_flag_" + KFTeams.NAMES[team]]
+		draw_texture(icon, (spot - icon.get_size() * 0.5).round())
+		var tiles: String = str(int(at.distance_to(center) / KFBlocks.TILE))
+		KFPixelText.draw(self, tiles, (spot + Vector2(-KFPixelText.width(tiles) * 0.5, 6)).round(), color.lightened(0.4))
 
 
 func _draw_feed() -> void:

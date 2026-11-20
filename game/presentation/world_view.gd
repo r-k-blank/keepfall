@@ -114,6 +114,7 @@ func consume(events: Array[Dictionary]) -> void:
 			"killed":
 				var dead: KFPlayerSim = session.player_by_id(int(e["victim"]))
 				effects.burst(e["pos"], [KFTeams.COLORS[dead.team], KFTeams.DARK[dead.team], Color8(250, 244, 230)], 24, 90.0, 4.0)
+				_spawn_corpse(dead)
 			"explosion":
 				var pos: Vector2 = e["pos"]
 				effects.burst(pos, FIRE, 30, 140.0, 6.0)
@@ -174,6 +175,32 @@ func _sync_projectiles() -> void:
 		if not alive.has(id):
 			(_projectile_views[id] as Sprite2D).queue_free()
 			_projectile_views.erase(id)
+
+
+## The fallen character tips over, hops and fades: a clear "down" signal.
+func _spawn_corpse(p: KFPlayerSim) -> void:
+	if p.id >= characters.size():
+		return
+	var view: KFCharacterView = characters[p.id]
+	var frames: SpriteFrames = view.sprite.sprite_frames
+	if frames == null or not frames.has_animation(view.sprite.animation):
+		return
+	var body: Sprite2D = Sprite2D.new()
+	body.texture = frames.get_frame_texture(view.sprite.animation, view.sprite.frame)
+	body.flip_h = view.sprite.flip_h
+	body.centered = true
+	body.offset = Vector2(0, -10)
+	body.position = p.pos.round()
+	body.z_index = 2
+	add_child(body)
+	var side: float = -1.0 if p.facing > 0 else 1.0
+	var tween: Tween = body.create_tween()
+	tween.set_parallel(true)
+	tween.tween_property(body, "rotation", side * PI * 0.5, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(body, "position", body.position + Vector2(side * -6.0, -4.0), 0.18)
+	tween.chain().tween_property(body, "position", body.position + Vector2(side * -8.0, 0.0), 0.2)
+	tween.chain().tween_property(body, "modulate:a", 0.0, 0.9).set_delay(0.6)
+	tween.chain().tween_callback(body.queue_free)
 
 
 func _shatter(chunk: KFFallingChunk) -> void:

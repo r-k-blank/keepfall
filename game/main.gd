@@ -38,6 +38,7 @@ var _bench: Dictionary = {}
 var _quality_time: float = 0.0
 var _quality_frames: int = 0
 var low_quality: bool = false
+var _rec_index: int = 0
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -342,6 +343,8 @@ func _process(delta: float) -> void:
 	if state == State.MENU:
 		focus = _attract_focus()
 	ui.sync(focus, session, state != State.MENU)
+	if world_view != null:
+		ui.hud.view_rect = world_view.camera.view_rect()
 	audio.update(focus)
 	audio.play_music(_music_for_state())
 	if state == State.MATCH or state == State.CLIENT:
@@ -364,6 +367,8 @@ func _process(delta: float) -> void:
 				_server_match(false)
 		else:
 			_start_attract()
+	if _args.has("record"):
+		_record_frame()
 	if _args.has("capture") and not _capturing and session.tick >= int(_args.get("frames", 30)):
 		_capturing = true
 		_capture(String(_args["capture"]))
@@ -556,6 +561,23 @@ func _run_demo(intent: KFIntent) -> void:
 			elif session.tick == 85:
 				for x: int in range(38, 41):
 					intent.line_cells.append(Vector2i(x, ground - 4))
+
+
+## --record=DIR --seconds=N (use with Godot's --fixed-fps 30): saves every
+## frame as a PNG for trailers; tools/make_clip.cmd turns them into an MP4.
+func _record_frame() -> void:
+	var dir: String = String(_args["record"])
+	var index: int = _rec_index
+	if index == 0:
+		DirAccess.make_dir_recursive_absolute(dir)
+	if index > int(float(_args.get("seconds", 20)) * 30.0):
+		get_tree().quit()
+		return
+	_rec_index = index + 1
+	if index < int(float(_args.get("skip", 0)) * 30.0):
+		return
+	var image: Image = get_viewport().get_texture().get_image()
+	image.save_png("%s/f_%05d.png" % [dir, index])
 
 
 func _capture(path: String) -> void:
