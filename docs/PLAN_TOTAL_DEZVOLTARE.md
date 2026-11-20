@@ -11,6 +11,7 @@ Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Pia
   - Laboratorul de simulare.
 - **Poarta Fazei 1 rămâne deschisă:** 10 testeri și 30 FPS pe J4+. Detalii în [CHANGELOG](../CHANGELOG.md).
 - **Faza 1b e construită** (v0.3.0): multiplayer LAN cu gazdă autoritară, predicție, descoperire automată, plus server dedicat. Netestată încă între telefoane reale.
+- **Modurile Duel și Siege** (din §5, planificate pentru soft launch) sunt construite (v0.4.0), jucabile offline contra boților.
 - **Construit în avans, gratuit:**
   - din Faza 2: efecte sonore și muzică prin cod;
   - din Faza 4: progresia offline (nivel, titluri, misiuni zilnice) și sfaturile pentru primele meciuri.

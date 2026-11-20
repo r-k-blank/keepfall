@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — Modurile Siege și Duel (20.11.2026)
+
+- **Siege:**
+  - Echipa ta atacă un castel albastru gata construit (turn-poartă, poartă de piatră, zid) și trebuie să-i distrugă **Tronul**.
+  - Tronul cedează la bombe, la târnăcop și la lovituri încărcate de sabie.
+  - Atacatorii au 18 reapariții în comun. Apărătorii au 2 minute de construcție și câștigă dacă rezistă până expiră timpul.
+- **Duel 1v1:**
+  - Doi Knight într-o arenă mică, cel mai bun din 3 runde de câte 60 s (la expirarea timpului câștigă cine are mai multă viață).
+  - Un meci durează cam 2 minute.
+- **Meniul** are acum CONQUEST, SIEGE și DUEL 1V1.
+- **Teste:** 947 de verificări, inclusiv regulile noilor moduri.
+
+**De știut:** între boți, apărătorii câștigă de obicei Siege (5 meciuri din 6), chiar dacă atacatorii strică mult din tron. Un jucător atacă mai eficient decât un bot.
+
 ## 0.3.3 — Impact și clipuri (20.11.2026)
 
 - **Impactul luptei:**
