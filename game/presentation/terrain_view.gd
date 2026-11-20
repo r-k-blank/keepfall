@@ -17,9 +17,10 @@ var block_layer: TileMapLayer
 var crack_layer: TileMapLayer
 
 
-func setup(grid: KFWorldGrid) -> void:
+func setup(grid: KFWorldGrid, biome: String = "greenvale") -> void:
 	world = grid
-	terrain_texture = load(TERRAIN_PATH)
+	var path: String = TERRAIN_PATH.replace("terrain.png", "terrain_frost.png") if biome == "frostpeak" else TERRAIN_PATH
+	terrain_texture = load(path)
 	var tileset: TileSet = TileSet.new()
 	tileset.tile_size = Vector2i(KFBlocks.TILE, KFBlocks.TILE)
 	var atlas: TileSetAtlasSource = TileSetAtlasSource.new()

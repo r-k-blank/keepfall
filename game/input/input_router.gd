@@ -7,6 +7,8 @@ extends Node
 ## items. The mouse aims the bow and bombs.
 ## Touch: joystick, action button (drag from it to aim), secondary, special,
 ## jump, hotbar and touches on the world (Builder target, Archer aim point).
+## Gamepad: left stick moves, right stick aims, A jump, X/RT primary,
+## B/LT secondary, Y special, LB/RB previous/next item.
 
 var pixel_view: KFPixelViewport
 var ui: KFUIRoot
@@ -21,6 +23,9 @@ var _last_mouse_cell: Vector2i = Vector2i.ZERO
 var _last_world_cell: Vector2i = Vector2i.ZERO
 var _pending_slot: int = -1
 var _wheel: int = 0
+var _prev_pad_jump: bool = false
+var _prev_pad_special: bool = false
+var _prev_pad_shoulder: int = 0
 
 
 func setup(view: KFPixelViewport, ui_root: KFUIRoot) -> void:
@@ -96,6 +101,7 @@ func build_intent(player: KFPlayerSim) -> KFIntent:
 	_prev_special = special
 	var item: int = player.current_item()
 	var blueprint: bool = KFItems.is_blueprint(item)
+	_pad_intent(it, player)
 
 	var touch: KFTouchControls = ui.touch
 	if touch.visible:
@@ -167,6 +173,44 @@ func _touch_intent(it: KFIntent, player: KFPlayerSim, touch: KFTouchControls, bl
 	var slot: int = r.take_selected()
 	if slot >= 0:
 		_pending_slot = slot
+
+
+## Merges the first connected gamepad, if any, into the intent.
+func _pad_intent(it: KFIntent, player: KFPlayerSim) -> void:
+	var pads: Array[int] = Input.get_connected_joypads()
+	if pads.is_empty():
+		return
+	var pad: int = pads[0]
+	var stick: Vector2 = Vector2(Input.get_joy_axis(pad, JOY_AXIS_LEFT_X), Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y))
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_LEFT):
+		stick.x = -1.0
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_RIGHT):
+		stick.x = 1.0
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_UP):
+		stick.y = -1.0
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_DPAD_DOWN):
+		stick.y = 1.0
+	if stick.length() > 0.25:
+		it.move = (it.move + stick).limit_length(1.0)
+		it.aim = it.move
+	var aim: Vector2 = Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+	if aim.length() > 0.4:
+		it.aim = aim.normalized()
+	var jump: bool = Input.is_joy_button_pressed(pad, JOY_BUTTON_A)
+	it.jump_held = it.jump_held or jump
+	it.jump_pressed = it.jump_pressed or (jump and not _prev_pad_jump)
+	_prev_pad_jump = jump
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_X) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.5:
+		it.use_held = true
+	if Input.is_joy_button_pressed(pad, JOY_BUTTON_B) or Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) > 0.5:
+		it.secondary_held = true
+	var special: bool = Input.is_joy_button_pressed(pad, JOY_BUTTON_Y)
+	it.special_pressed = it.special_pressed or (special and not _prev_pad_special)
+	_prev_pad_special = special
+	var shoulder: int = int(Input.is_joy_button_pressed(pad, JOY_BUTTON_RIGHT_SHOULDER)) - int(Input.is_joy_button_pressed(pad, JOY_BUTTON_LEFT_SHOULDER))
+	if shoulder != 0 and shoulder != _prev_pad_shoulder:
+		_pending_slot = posmod(player.selected + shoulder, player.hotbar.size())
+	_prev_pad_shoulder = shoulder
 
 
 func _mouse_cell() -> Vector2i:

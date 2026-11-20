@@ -16,13 +16,14 @@ var _layers: Array[Dictionary] = []
 var _ground_y: float = 0.0
 
 
-func setup(ground_y: float) -> void:
+func setup(ground_y: float, biome: String = "greenvale") -> void:
 	_ground_y = ground_y
+	var frost: bool = biome == "frostpeak"
 	var canvas: CanvasLayer = CanvasLayer.new()
 	canvas.layer = -20
 	add_child(canvas)
 	var sky: TextureRect = TextureRect.new()
-	sky.texture = load(SKY_PATH)
+	sky.texture = load(SKY_PATH.replace(".png", "_frost.png") if frost else SKY_PATH)
 	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sky.stretch_mode = TextureRect.STRETCH_SCALE
 	sky.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -32,7 +33,11 @@ func setup(ground_y: float) -> void:
 		var node: Node2D = Node2D.new()
 		node.z_index = -10
 		add_child(node)
-		var texture: Texture2D = load(spec["path"])
+		var path: String = String(spec["path"])
+		var frost_path: String = path.replace(".png", "_frost.png")
+		if frost and ResourceLoader.exists(frost_path):
+			path = frost_path
+		var texture: Texture2D = load(path)
 		for i: int in 3:
 			var sprite: Sprite2D = Sprite2D.new()
 			sprite.texture = texture
@@ -41,7 +46,7 @@ func setup(ground_y: float) -> void:
 			node.add_child(sprite)
 		if spec.has("fill"):
 			var filler: ColorRect = ColorRect.new()
-			filler.color = spec["fill"]
+			filler.color = Color8(150, 168, 192) if frost else spec["fill"]
 			filler.position = Vector2(0.0, texture.get_height() - 1)
 			filler.size = Vector2(PERIOD * 3.0, 400.0)
 			filler.mouse_filter = Control.MOUSE_FILTER_IGNORE

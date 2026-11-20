@@ -40,6 +40,16 @@ func test_maps_are_mirror_symmetric() -> void:
 		eq(mismatches, 0, "seed %s is symmetric" % seed_text)
 
 
+func test_both_biomes_appear_and_follow_the_seed() -> void:
+	var seen: Dictionary = {}
+	for i: int in 16:
+		var w: KFWorldGrid = KFWorldGrid.new()
+		var meta: Dictionary = KFMapGen.conquest(w, "BIOME-%d" % i)
+		seen[meta["biome"]] = true
+		eq(meta["biome"], KFMapGen.biome_for("BIOME-%d" % i), "the biome is a pure function of the seed")
+	check(seen.has("greenvale") and seen.has("frostpeak"), "both biomes appear")
+
+
 func test_maps_are_deterministic_per_seed() -> void:
 	var a: KFWorldGrid = KFWorldGrid.new()
 	var b: KFWorldGrid = KFWorldGrid.new()

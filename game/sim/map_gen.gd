@@ -74,7 +74,13 @@ static func conquest(world: KFWorldGrid, seed_text: String) -> Dictionary:
 		"stands": [Vector2i(FLAG_X, BASE_GROUND - 1), Vector2i(mirror_x(FLAG_X), BASE_GROUND - 1)],
 		"mid_x": WIDTH * t * 0.5,
 		"ground": BASE_GROUND,
+		"biome": biome_for(normalized),
 	}
+
+
+## Visual biome picked from the seed: Greenvale or Frostpeak (snow).
+static func biome_for(seed_normalized: String) -> String:
+	return "frostpeak" if KFWorldGen.stable_hash("BIOME:" + seed_normalized) % 2 == 1 else "greenvale"
 
 
 static func _set_mirrored(world: KFWorldGrid, x: int, y: int, block: int) -> void:

@@ -41,10 +41,10 @@ func setup(source: KFSession, focus: int) -> void:
 	background = KFBackgroundView.new()
 	add_child(background)
 	var ground_y: float = session.spawn.y
-	background.setup(ground_y)
+	background.setup(ground_y, session.biome)
 	terrain = KFTerrainView.new()
 	add_child(terrain)
-	terrain.setup(session.world)
+	terrain.setup(session.world, session.biome)
 	props = KFPropsView.new()
 	add_child(props)
 	props.setup(session)

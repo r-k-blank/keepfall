@@ -29,6 +29,7 @@ var temp_blocks: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var spawn: Vector2 = Vector2.ZERO
 var seed_text: String = ""
+var biome: String = "greenvale"
 var tick: int = 0
 var last_dt: float = 1.0 / 30.0
 ## Path searches bots may still run this tick (refilled by KFMatch each tick).
@@ -56,6 +57,7 @@ func setup_conquest(seed_value: String, settings: Dictionary = {}) -> void:
 	world = KFWorldGrid.new()
 	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
 	seed_text = meta["seed"]
+	biome = String(meta.get("biome", "greenvale"))
 	_setup_structure()
 	mode = KFConquest.new()
 	mode.setup(self, meta, settings)
