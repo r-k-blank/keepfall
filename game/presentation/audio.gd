@@ -165,6 +165,19 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				play("victory" if winner == focus_team else "defeat")
 
 
+func last_address() -> String:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	return String(cfg.get_value("net", "address", ""))
+
+
+func remember_address(address: String) -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("net", "address", address)
+	cfg.save(SETTINGS_PATH)
+
+
 func _load_settings() -> void:
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:

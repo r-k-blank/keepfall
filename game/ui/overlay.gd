@@ -30,6 +30,7 @@ var sound_on: bool = true
 var status: String = ""
 var profile: KFProfile
 var rewards: Dictionary = {}
+var _address: LineEdit
 var _buttons: Dictionary = {}          # id -> Rect2
 var _labels: Dictionary = {}           # id -> String
 var _selected: Dictionary = {}         # id -> bool
@@ -116,6 +117,10 @@ func _layout() -> void:
 			_add("sandbox", Rect2(cx - 104, y, 64, 14), "SANDBOX")
 			_add("host", Rect2(cx - 34, y, 68, 14), "HOST LAN")
 			_add("join", Rect2(cx + 40, y, 64, 14), "JOIN LAN")
+			if _address != null and _address.visible:
+				_add("connect_ip", Rect2(cx + 110, y, 50, 14), "CONNECT")
+			else:
+				_add("join_ip", Rect2(cx + 110, y, 50, 14), "JOIN IP")
 			y -= 26.0
 			_add("play", Rect2(cx - 50, y, 100, 22), "PLAY CONQUEST", true)
 			y -= 20.0
@@ -226,6 +231,32 @@ func _draw_results() -> void:
 				KFPixelText.draw(self, "MVP", Vector2(x0 + cols[5], y), GOLD)
 			y += 9.0
 		y += 4.0
+
+
+## A text box for a host address (internet play or a LAN without broadcast).
+func show_address_entry(initial: String) -> void:
+	if _address == null:
+		_address = LineEdit.new()
+		_address.placeholder_text = "HOST ADDRESS"
+		_address.alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_address.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_URL
+		add_child(_address)
+	_address.text = initial
+	_address.size = Vector2(120, 14)
+	_address.position = Vector2(floorf(size.x * 0.5) + 75, size.y - 42)
+	_address.add_theme_font_size_override("font_size", 9)
+	_address.visible = true
+	_address.grab_focus()
+
+
+func hide_address_entry() -> void:
+	if _address != null:
+		_address.visible = false
+		_address.release_focus()
+
+
+func address_text() -> String:
+	return _address.text.strip_edges() if _address != null else ""
 
 
 func _draw_profile_panel() -> void:

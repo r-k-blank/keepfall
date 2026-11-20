@@ -4,9 +4,9 @@ Joc de asediu medieval 2D pentru telefon: construiești un castel bloc cu bloc, 
 
 **Planul complet:** [docs/PLAN_TOTAL_DEZVOLTARE.md](docs/PLAN_TOTAL_DEZVOLTARE.md). **Ce s-a schimbat:** [CHANGELOG.md](CHANGELOG.md).
 
-## Starea actuală: Faza 1 („Jucăria”), versiunea 0.2.0
+## Starea actuală: versiunea 0.3.0
 
-Meci **Conquest 3v3 offline**: tu și doi boți contra trei boți.
+Meci **Conquest 3v3**: tu și doi boți contra trei boți. Se poate juca și **cu prietenii în rețeaua locală**: unul apasă HOST LAN, ceilalți JOIN LAN, iar fiecare preia locul unui bot. Există sunet și muzică, nivel, titluri și misiuni zilnice.
 
 1. **Faza de construcție (90 s):** o barieră ține echipele separate. Builder-ii ridică turnul-poartă și zidul.
 2. **Războiul (6,5 min):** aduci steagul inamic la steagul tău, cât timp al tău e acasă. Prima echipă cu 3 capturi câștigă. La final, la egalitate, decid eliminările.
@@ -43,8 +43,9 @@ Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 bl
 | Comandă | Ce face |
 | --- | --- |
 | `Teste.cmd` | Toate testele de reguli (`game/tests/test_*.gd`). `Teste.cmd --only=combat` rulează o suită |
+| `Server.cmd` | Server dedicat fără ecran: meciuri continue la care se intră cu JOIN LAN sau JOIN IP (port UDP 24750) |
 | `Lab.cmd --matches=10` | Laboratorul de simulare: meciuri bot contra bot, echilibru pe clase, boți blocați, cost pe tick (`--strict` pentru CI) |
-| `python tools/pixelforge/build.py` | Regenerează toată arta în `game/assets/generated/` |
+| `python tools/pixelforge/build.py` | Regenerează toată arta, sunetele și muzica în `game/assets/generated/` |
 | `tools\build_android.cmd` | Artă → import → teste → APK semnat de depanare |
 | `Godot_console --path . -- --spectate --capture=x.png --frames=3000` | Captură automată. Opțiuni: `--match --class=archer`, `--sandbox`, `--demo=collapse`, `--touch-ui`, `--seed=` |
 

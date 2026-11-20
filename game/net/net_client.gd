@@ -122,6 +122,9 @@ func _on_packet(_from: int, bytes: PackedByteArray) -> void:
 				return
 			session = info["session"]
 			player_id = int(info["id"])
+			_pending.clear()
+			_chunks.clear()
+			_events.clear()
 			connected = true
 			joined.emit(session, player_id)
 		KFNetCodec.Msg.SNAPSHOT:

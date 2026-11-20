@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 — Multiplayer local, sunet și progresie (20.11.2026)
+
+- **Multiplayer în rețeaua locală (Faza 1b), fără servere și fără cost:**
+  - **HOST LAN:** pornește un meci la care prietenii de pe același Wi-Fi intră cu **JOIN LAN** (găsit automat) sau cu **JOIN IP** (adresă scrisă). Fiecare preia locul unui bot, iar la plecare botul revine.
+  - **Gazda e autoritară.** Clienții trimit intenții redundante, primesc stări de 30 de ori pe secundă și își prezic mișcarea proprie.
+  - **Server dedicat:** `Server.cmd` rulează fără ecran meciuri continue de boți, la care se poate intra și de pe internet (cu portul UDP 24750 deschis în router).
+- **Sunet desenat prin cod (Sound Forge):** 27 de efecte (sabie, scut, arc, săgeți, bombe, săpat pe materiale, construcție, prăbușiri, steaguri, corn de război, interfață) și două teme muzicale în buclă (meniu și luptă), compuse și sintetizate în Python. Butonul SOUND pornește sau oprește sunetul.
+- **Progresie offline:**
+  - nivel și XP, titluri deblocate pe niveluri (RECRUIT → LEGEND OF THE KEEP) și măiestrie pe clase;
+  - 3 misiuni zilnice, aceleași pentru toți în aceeași zi;
+  - recompensele apar detaliat la finalul meciului;
+  - toate se salvează pe telefon.
+- **Sfaturi pentru primele meciuri**, câte unul o singură dată: cum încarci lovitura, cum tragi cu arcul, cum ridici un plan, cum duci steagul.
+- **Meniul** se adaptează la ecrane mai joase.
+- **Teste:** 904 verificări în 12 suite (inclusiv protocolul de rețea și profilul).
+
+**De știut:** multiplayerul a fost verificat cu două procese pe același PC și cu serverul dedicat. Între telefoane reale (Wi-Fi, broadcast) încă nu e testat. Sunetul n-a fost ascultat de un om: cerem părerea la primul test.
+
 ## 0.2.0 — Faza 1: „Jucăria” (20.11.2026)
 
 - **Conquest 3v3 offline contra boților:** hartă simetrică generată din seed (160×64), faza de construcție de 90 s cu barieră la mijloc, apoi război de 6,5 min. Câștigă cine aduce de 3 ori steagul inamic acasă; la egalitate decid eliminările.

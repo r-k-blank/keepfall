@@ -57,6 +57,20 @@ static func local_addresses() -> PackedStringArray:
 	return out
 
 
+## Moves every connected friend into a fresh match (dedicated server rotation).
+func restart(new_game: KFMatch, new_settings: Dictionary) -> void:
+	game = new_game
+	settings = new_settings
+	_bots_backup.clear()
+	var names: Dictionary = {}
+	for peer_id: int in clients:
+		var old: Dictionary = clients[peer_id]
+		names[peer_id] = String(old.get("name", "FRIEND"))
+	clients.clear()
+	for peer_id: int in names:
+		_welcome(peer_id, {"protocol": KFNetCodec.PROTOCOL, "name": names[peer_id]})
+
+
 ## Intent for a remote player this tick: the next queued one, or the last one
 ## repeated without its one-shot presses.
 func intent_for(player_id: int) -> KFIntent:
@@ -173,7 +187,7 @@ func _welcome(peer_id: int, hello: Dictionary) -> void:
 	var p: KFPlayerSim = game.session.player_by_id(slot)
 	p.is_bot = false
 	p.name = String(hello["name"]).to_upper()
-	clients[peer_id] = {"player": slot, "queue": [], "last_seq": 0, "last": KFIntent.new()}
+	clients[peer_id] = {"player": slot, "queue": [], "last_seq": 0, "last": KFIntent.new(), "name": p.name}
 	var welcome: PackedByteArray = KFNetCodec.encode_welcome(game.session, slot, settings)
 	(multiplayer as SceneMultiplayer).send_bytes(welcome, peer_id, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
 	roster_changed.emit()

@@ -17,7 +17,7 @@ extends Node
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.2.0"
+const VERSION: String = "0.3.0"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU
@@ -53,7 +53,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.setup(pixel_view, load(TERRAIN_PATH), touch_enabled)
 	ui.hud.show_fps = OS.is_debug_build()
-	ui.overlay.version = "V" + VERSION + " - PHASE 1"
+	ui.overlay.version = "V" + VERSION
 	ui.overlay.pressed.connect(_on_overlay)
 	input = KFInputRouter.new()
 	add_child(input)
@@ -68,7 +68,9 @@ func _ready() -> void:
 		ui.overlay.chosen_class = maxi(0, KFClasses.NAMES.find(String(_args["class"])))
 	if _args.has("difficulty"):
 		ui.overlay.difficulty = clampi(int(_args["difficulty"]), 0, KFBot.LEVELS.size() - 1)
-	if _args.has("demo") or _args.has("sandbox"):
+	if _args.has("server"):
+		_start_server()
+	elif _args.has("demo") or _args.has("sandbox"):
 		_start_sandbox()
 	elif _args.has("match"):
 		_start_match(ui.overlay.chosen_class, _args.has("host"))
@@ -148,6 +150,32 @@ func _start_sandbox() -> void:
 	_build_view()
 
 
+## Dedicated server (run with --headless -- --server): endless all-bot
+## matches that friends join; a new match starts 10 s after each ends.
+func _start_server() -> void:
+	state = State.MENU
+	_server_match(true)
+
+
+func _server_match(first: bool) -> void:
+	game = KFMatch.new()
+	game.setup({"seed": "SERVER-%d" % (Time.get_ticks_msec() % 100000), "team_size": 3, "human_class": -1,
+		"difficulty": ui.overlay.difficulty, "build_time": KFConquest.BUILD_TIME, "war_time": KFConquest.WAR_TIME})
+	session = game.session
+	var settings: Dictionary = {"build_time": KFConquest.BUILD_TIME, "war_time": KFConquest.WAR_TIME}
+	if first:
+		host = KFNetHost.new()
+		add_child(host)
+		var err: Error = host.start(game, settings)
+		print("Keepfall server on port %d: %s (addresses %s)" % [KFNetCodec.PORT, error_string(err), ", ".join(KFNetHost.local_addresses())])
+	else:
+		host.restart(game, settings)
+	game.external_intents = host.intent_for
+	_end_timer = 0.0
+	focus_id = 0
+	_build_view()
+
+
 func _join_lan(address: String) -> void:
 	_stop_network()
 	client = KFNetClient.new()
@@ -222,6 +250,13 @@ func _on_overlay(id: String) -> void:
 			_start_match(ui.overlay.chosen_class, true)
 		"join":
 			_join_lan(String(_args.get("join", "")) if _args.get("join", true) is String else "")
+		"join_ip":
+			ui.overlay.show_address_entry(audio.last_address())
+		"connect_ip":
+			var address: String = ui.overlay.address_text()
+			audio.remember_address(address)
+			ui.overlay.hide_address_entry()
+			_join_lan(address)
 		"sandbox":
 			_start_sandbox()
 		"pause":
@@ -309,7 +344,12 @@ func _process(delta: float) -> void:
 		elif not focus.alive and ui.overlay.screen == KFOverlay.Screen.NONE:
 			ui.overlay.show_screen(KFOverlay.Screen.DEAD)
 	elif state == State.MENU and game.finished():
-		_start_attract()
+		if _args.has("server"):
+			_end_timer += delta
+			if _end_timer > 10.0:
+				_server_match(false)
+		else:
+			_start_attract()
 	if _args.has("capture") and not _capturing and session.tick >= int(_args.get("frames", 30)):
 		_capturing = true
 		_capture(String(_args["capture"]))
