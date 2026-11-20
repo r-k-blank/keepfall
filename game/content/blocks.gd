@@ -5,46 +5,46 @@ extends RefCounted
 
 enum {
 	AIR, DIRT, STONE, BEDROCK, GOLD_ORE, WOOD_BLOCK, STONE_BLOCK, PLATFORM, LADDER, TRUNK, LEAVES,
-	ROPE, SCAFFOLD, KEYSTONE, DOOR_RED, DOOR_BLUE,
+	ROPE, SCAFFOLD, KEYSTONE, DOOR_RED, DOOR_BLUE, THRONE,
 }
 enum Wall { NONE, DIRT, STONE }
 
 const TILE: int = 8
-const COUNT: int = 16
+const COUNT: int = 17
 
 const NAMES: PackedStringArray = [
 	"air", "dirt", "stone", "bedrock", "gold_ore", "wood_block",
 	"stone_block", "platform", "ladder", "trunk", "leaves",
-	"rope", "scaffold", "keystone", "door_red", "door_blue",
+	"rope", "scaffold", "keystone", "door_red", "door_blue", "throne",
 ]
 ## Blocks movement from every side. Platforms are one-way and handled separately.
 ## Team doors are solid only for the other team (see blocks_team()).
 const SOLID: Array[bool] = [
 	false, true, true, true, true, true, true, false, false, false, false,
-	false, false, true, true, true,
+	false, false, true, true, true, true,
 ]
 ## Natural terrain anchors structures and never needs support itself.
 const NATURAL: Array[bool] = [
 	false, true, true, true, true, false, false, false, false, false, false,
-	false, false, true, false, false,
+	false, false, true, false, false, false,
 ]
 ## Player-built pieces that obey structural support.
 const PLACED: Array[bool] = [
 	false, false, false, false, false, true, true, true, true, false, false,
-	false, false, false, true, true,
+	false, false, false, true, true, false,
 ]
 ## Hit points; 0 means indestructible (air has nothing to break).
-const HP: PackedInt32Array = [0, 2, 4, 0, 5, 3, 6, 2, 1, 3, 1, 1, 1, 0, 4, 4]
+const HP: PackedInt32Array = [0, 2, 4, 0, 5, 3, 6, 2, 1, 3, 1, 1, 1, 0, 4, 4, 6]
 ## Horizontal reach of support for placed blocks (cells beyond an anchor).
-const SPAN: PackedInt32Array = [0, 0, 0, 0, 0, 5, 7, 3, 3, 0, 0, 0, 0, 0, 4, 4]
+const SPAN: PackedInt32Array = [0, 0, 0, 0, 0, 5, 7, 3, 3, 0, 0, 0, 0, 0, 4, 4, 0]
 ## Row group in game/assets/generated/terrain.png (see tools/pixelforge/tiles.py).
-const ATLAS_ROW: PackedInt32Array = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16]
+const ATLAS_ROW: PackedInt32Array = [-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17]
 const WALL_ATLAS_ROW: PackedInt32Array = [-1, 10, 11]
 const ATLAS_VARIANTS: int = 3
 ## Wood-like blocks: a Knight's charged slash hurts them (and fire will, later).
 const WOODEN: Array[bool] = [
 	false, false, false, false, false, true, false, true, true, true, true,
-	true, true, false, true, true,
+	true, true, false, true, true, false,
 ]
 
 const COSTS: Dictionary = {
@@ -81,6 +81,7 @@ const DEBRIS: Dictionary = {
 	SCAFFOLD: [Color8(217, 156, 94), Color8(168, 108, 62)],
 	DOOR_RED: [Color8(217, 156, 94), Color8(229, 87, 74), Color8(122, 74, 46)],
 	DOOR_BLUE: [Color8(217, 156, 94), Color8(90, 143, 230), Color8(122, 74, 46)],
+	THRONE: [Color8(255, 215, 94), Color8(178, 58, 63), Color8(217, 162, 58)],
 }
 
 
@@ -147,7 +148,7 @@ static func debris_colors(id: int) -> Array:
 
 ## Visual joining rule used by the autotiler: false means an exposed edge.
 static func joins(id: int, other: int) -> bool:
-	if id == DOOR_RED or id == DOOR_BLUE:
+	if id == DOOR_RED or id == DOOR_BLUE or id == THRONE:
 		return other == id
 	if SOLID[id]:
 		return SOLID[other] and door_team(other) < 0

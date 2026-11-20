@@ -53,7 +53,10 @@ func consume(events: Array[Dictionary]) -> void:
 				if killer != null and killer.id == me:
 					_announce("YOU DEFEATED %s" % victim.name, GOLD, 1.6)
 			"phase":
-				_announce("WAR! TAKE THEIR FLAG", TEXT, 2.5)
+				var goal_text: String = "WAR! TAKE THEIR FLAG"
+				if session.mode is KFSiege:
+					goal_text = "WAR! DESTROY THE THRONE" if my_team != KFSiege.DEFENDERS else "WAR! GUARD THE THRONE"
+				_announce(goal_text, TEXT, 2.5)
 			"flag_taken":
 				var t: int = int(e["team"])
 				_announce("YOUR FLAG WAS TAKEN!" if t == my_team else "ENEMY FLAG TAKEN!", KFTeams.COLORS[t].lightened(0.2), 2.2)
@@ -186,6 +189,9 @@ func _draw_resources() -> void:
 
 func _draw_score(m: KFConquest) -> void:
 	var cx: float = size.x * 0.5
+	if m is KFSiege:
+		_draw_siege(m as KFSiege, cx)
+		return
 	var red: String = str(m.score[0])
 	var blue: String = str(m.score[1])
 	draw_rect(Rect2(cx - 42, 2, 84, 20), Color(0.1, 0.08, 0.14, 0.55))
@@ -240,6 +246,20 @@ func _draw_flag_markers(m: KFConquest) -> void:
 		draw_texture(icon, (spot - icon.get_size() * 0.5).round())
 		var tiles: String = str(int(at.distance_to(center) / KFBlocks.TILE))
 		KFPixelText.draw(self, tiles, (spot + Vector2(-KFPixelText.width(tiles) * 0.5, 6)).round(), color.lightened(0.4))
+
+
+func _draw_siege(m: KFSiege, cx: float) -> void:
+	var pct: int = roundi(100.0 * m.throne_hp() / maxf(1.0, m.throne_hp_max))
+	var line1: String = "THRONE %d%%" % pct
+	var line2: String = "TICKETS %d" % maxi(0, m.tickets)
+	var secs: int = ceili(maxf(0.0, m.time_left))
+	var clock: String = ("BUILD " if m.phase == KFConquest.Phase.BUILD else "") + "%d:%02d" % [secs / 60, secs % 60]
+	draw_rect(Rect2(cx - 50, 2, 100, 30), Color(0.1, 0.08, 0.14, 0.55))
+	KFPixelText.draw(self, line1, Vector2(cx - 46, 6), Color(1.0, 0.84, 0.37))
+	draw_rect(Rect2(cx - 46, 13, 92, 3), Color(0.2, 0.16, 0.22))
+	draw_rect(Rect2(cx - 46, 13, 92.0 * pct / 100.0, 3), KFTeams.COLORS[m.DEFENDERS])
+	KFPixelText.draw(self, line2, Vector2(cx - 46, 19), KFTeams.COLORS[m.attackers()].lightened(0.3))
+	KFPixelText.draw(self, clock, Vector2(cx + 46 - KFPixelText.width(clock), 19), TEXT)
 
 
 func _draw_feed() -> void:

@@ -112,6 +112,8 @@ func think(dt: float) -> KFIntent:
 			it.select_slot = 0
 		return it
 	var controls_motion: bool = _fight(it, dt)
+	if not controls_motion and _strike_throne(it):
+		controls_motion = true
 	if not controls_motion:
 		if not _build(it, dt):
 			_move(it)
@@ -145,6 +147,9 @@ func _decide() -> void:
 	var own: int = p.team
 	var enemy: int = 1 - own
 	var dir: int = 1 if own == 0 else -1
+	if m is KFSiege:
+		_decide_siege(m as KFSiege, own, dir)
+		return
 	if not m.has_flags:
 		for o: KFPlayerSim in s.players:
 			if o.team != own and o.alive:
@@ -227,6 +232,65 @@ func _wave_hold(m: KFConquest, dir: int) -> bool:
 		if wave_wait > 7.0:
 			return false
 	_set_goal(_ground_cell(stage_x), true)
+	return true
+
+
+## Siege: attackers march on the Throne (breaking walls on the way) and
+## strike it; defenders hold near it and fight whoever comes.
+func _decide_siege(m: KFSiege, own: int, dir: int) -> void:
+	if m.phase == KFConquest.Phase.BUILD:
+		if p.cls != KFClasses.BUILDER:
+			_set_goal(_ground_cell(m.stands[own].x + dir * 10), true)
+		return
+	if target != null and _should_chase():
+		chasing = true
+		_set_goal(KFNav.feet_cell(target), false)
+		return
+	var stand: Vector2i = m.stands[m.DEFENDERS]
+	if own == m.attackers():
+		var side: int = -1 if m.attackers() == 0 else 1
+		_set_goal(nav.landing(Vector2i(stand.x + side * 2, stand.y - 1)), true)
+		return
+	if p.cls == KFClasses.BUILDER and _next_site() >= 0:
+		return
+	var perch: Vector2i = _tower_top()
+	if p.cls == KFClasses.ARCHER and nav.standable(perch.x, perch.y):
+		_set_goal(perch, true)
+		return
+	_set_goal(_ground_cell(stand.x + dir * 6), true)
+
+
+## At the Throne: face it and hit it with whatever the class has.
+func _strike_throne(it: KFIntent) -> bool:
+	var m: KFSiege = s.mode as KFSiege
+	if m == null or p.team != m.attackers() or m.phase != KFConquest.Phase.WAR:
+		return false
+	var cell: Vector2i = m.throne_target(p.chest())
+	if cell.x < 0 or KFWorldGrid.cell_center(cell).distance_to(p.chest()) > 22.0:
+		return false
+	var side: float = signf(KFWorldGrid.cell_center(cell).x - p.pos.x)
+	it.move.x = side * 0.25
+	match p.cls:
+		KFClasses.KNIGHT:
+			if p.bombs > 0 and p.attack == KFCombat.Attack.NONE and not p.charging:
+				if p.current_item() != KFItems.BOMB:
+					it.select_slot = 1
+				elif p.cooldown <= 0.0 and not p.prev_use:
+					it.use_held = true
+					it.aim = Vector2(side, -0.3).normalized()
+					retreat_timer = 2.6
+					retreat_dir = -side
+				return true
+			if p.current_item() != KFItems.SWORD:
+				it.select_slot = 0
+			it.use_held = not (p.charging and p.charge >= KFCombat.POWER_CHARGE + 0.05)
+		KFClasses.BUILDER:
+			it.select_slot = 0
+			it.use_held = true
+			it.has_target = true
+			it.target_cell = cell
+		_:
+			return false
 	return true
 
 

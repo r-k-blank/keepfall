@@ -87,7 +87,8 @@ func _ready() -> void:
 	elif _args.has("demo") or _args.has("sandbox"):
 		_start_sandbox()
 	elif _args.has("match"):
-		_start_match(ui.overlay.chosen_class, _args.has("host"), "duel" if _args.has("duel") else "conquest")
+		var mode_arg: String = "duel" if _args.has("duel") else ("siege" if _args.has("siege") else "conquest")
+		_start_match(ui.overlay.chosen_class, _args.has("host"), mode_arg)
 	elif _args.has("join"):
 		_start_attract()
 		_join_lan(String(_args["join"]) if _args["join"] is String else "")
@@ -271,6 +272,8 @@ func _on_overlay(id: String) -> void:
 			_start_match(ui.overlay.chosen_class)
 		"duel":
 			_start_match(KFClasses.KNIGHT, false, "duel")
+		"siege":
+			_start_match(ui.overlay.chosen_class, false, "siege")
 		"again":
 			if state == State.CLIENT:
 				_on_overlay("menu")
@@ -500,7 +503,9 @@ func _tips(delta: float, focus: KFPlayerSim) -> void:
 		KFClasses.BUILDER:
 			wanted.append(["blueprint", "PICK A BLUEPRINT, TAP THE GROUND TO RAISE IT"])
 			wanted.append(["door", "TEAM DOORS LET ONLY YOUR TEAM THROUGH"])
-	if m.phase == KFConquest.Phase.WAR and not m.has_flags:
+	if m is KFSiege:
+		wanted.push_front(["siege", "SIEGE: BREAK IN AND DESTROY THE THRONE"])
+	elif m.phase == KFConquest.Phase.WAR and not m.has_flags:
 		wanted.push_front(["duel", "DUEL: WIN 2 ROUNDS. BLOCK, THEN STRIKE"])
 	if m.phase == KFConquest.Phase.WAR and m.has_flags:
 		wanted.append(["flag", "BRING THEIR FLAG TO YOURS TO SCORE"])

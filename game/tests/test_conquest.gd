@@ -220,6 +220,35 @@ func test_duel_bots_fight_each_other() -> void:
 	check(m.finished(), "a bot duel ends within two minutes (score %d:%d)" % [m.session.mode.score[0], m.session.mode.score[1]])
 
 
+func test_siege_throne_tickets_and_time() -> void:
+	var m: KFMatch = KFMatch.new()
+	m.setup({"mode": "siege", "seed": "SIEGE-TEST", "human_class": KFClasses.KNIGHT, "build_time": 0.0, "war_time": 60.0})
+	var s: KFSession = m.session
+	var siege: KFSiege = s.mode as KFSiege
+	check(siege != null, "siege mode")
+	eq(siege.throne_cells.size(), 6, "a 3x2 throne")
+	eq(siege.throne_hp(), siege.throne_hp_max, "the throne starts whole")
+	var tower: Vector2i = Vector2i(KFMapGen.mirror_x(28), siege.ground - 2)
+	check(s.world.get_block(tower.x, tower.y) != KFBlocks.AIR, "the defenders start with a castle")
+	eq(s.chunks.size(), 0, "the ready castle stands on its own")
+	var attacker: KFPlayerSim = s.players[0]
+	eq(attacker.team, siege.attackers(), "the player attacks")
+	var before: int = siege.tickets
+	s.kill(attacker, null)
+	eq(siege.tickets, before - 1, "an attacker death costs a ticket")
+	for c: Vector2i in siege.throne_cells:
+		s.remove_block(c, attacker)
+	var list: Array[KFIntent] = []
+	s.step(DT, list)
+	eq(siege.phase, KFConquest.Phase.ENDED, "a destroyed throne ends the siege")
+	eq(siege.winner, siege.attackers(), "the attackers win")
+	var m2: KFMatch = KFMatch.new()
+	m2.setup({"mode": "siege", "seed": "SIEGE-TEST", "human_class": KFClasses.KNIGHT, "build_time": 0.0, "war_time": 1.0})
+	for i: int in 70:
+		m2.session.step(DT, list)
+	eq(m2.session.mode.winner, KFSiege.DEFENDERS, "time running out means the defenders win")
+
+
 func test_class_change_only_inside_the_base() -> void:
 	var s: KFSession = _match()
 	var p: KFPlayerSim = _add(s, 0, KFClasses.KNIGHT)

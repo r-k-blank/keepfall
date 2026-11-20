@@ -122,6 +122,11 @@ func blocks_projectile(pos: Vector2) -> bool:
 	return phase == Phase.BUILD and absf(pos.x - mid_x) < BARRIER_HALF
 
 
+## Called by the session when a player dies (Siege counts respawn tickets).
+func on_death(_p: KFPlayerSim) -> void:
+	pass
+
+
 func drop_flag(p: KFPlayerSim) -> void:
 	var t: int = p.carrying
 	if t < 0:

@@ -25,6 +25,13 @@ func setup(cfg: Dictionary) -> void:
 	var duel: bool = String(cfg.get("mode", "conquest")) == "duel"
 	if duel:
 		session.setup_duel(String(cfg.get("seed", "DUEL")), {})
+	elif String(cfg.get("mode", "conquest")) == "siege":
+		var siege_settings: Dictionary = {}
+		if cfg.has("build_time"):
+			siege_settings["build_time"] = float(cfg["build_time"])
+		if cfg.has("war_time"):
+			siege_settings["war_time"] = float(cfg["war_time"])
+		session.setup_siege(String(cfg.get("seed", "SIEGE")), siege_settings)
 	else:
 		session.setup_conquest(String(cfg.get("seed", "KEEPFALL")), {
 			"build_time": float(cfg.get("build_time", KFConquest.BUILD_TIME)),

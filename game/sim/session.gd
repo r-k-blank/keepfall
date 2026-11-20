@@ -53,6 +53,18 @@ func setup(seed_value: String) -> void:
 
 ## Conquest: symmetric map, two teams and flags. Players are added by the caller
 ## (see KFMatch) and spawned with spawn_all().
+## Siege: the Conquest map, a ready castle and a Throne for the defenders.
+func setup_siege(seed_value: String, settings: Dictionary = {}) -> void:
+	world = KFWorldGrid.new()
+	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
+	seed_text = meta["seed"]
+	biome = String(meta.get("biome", "greenvale"))
+	_setup_structure()
+	mode = KFSiege.new()
+	mode.setup(self, meta, settings)
+	spawn = mode.spawn_point(0)
+
+
 ## Duel: a small arena, two sides, best of three rounds.
 func setup_duel(seed_value: String, settings: Dictionary = {}) -> void:
 	world = KFWorldGrid.new()
@@ -204,6 +216,8 @@ func kill(target: KFPlayerSim, killer: KFPlayerSim) -> void:
 	target.aim_active = false
 	if mode != null and target.carrying >= 0:
 		mode.drop_flag(target)
+	if mode != null:
+		mode.on_death(target)
 	if killer != null and killer != target:
 		killer.kills += 1
 	events.append({"type": "killed", "victim": target.id, "killer": killer.id if killer != null and killer != target else -1,

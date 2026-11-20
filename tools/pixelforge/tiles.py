@@ -20,7 +20,7 @@ UP, RIGHT, DOWN, LEFT = 1, 2, 4, 8
 MATERIALS = [
     "dirt", "stone", "bedrock", "gold_ore", "wood_block", "stone_block",
     "platform", "ladder", "trunk", "leaves", "dirt_wall", "stone_wall",
-    "rope", "scaffold", "keystone", "door_red", "door_blue",
+    "rope", "scaffold", "keystone", "door_red", "door_blue", "throne",
 ]
 NATURAL = {"dirt", "stone", "bedrock", "gold_ore"}
 Tile = list[list[Color | None]]
@@ -309,6 +309,33 @@ def door_tile(team: str, mask: int) -> Tile:
     return placed_edges(t, mask | LEFT | RIGHT)
 
 
+def throne_tile(mask: int) -> Tile:
+    """Gilded frame around crimson velvet; the top row gets a little crown."""
+    t = fill(TEAM["red"]["R"])
+    for y in range(T):
+        for x in range(T):
+            if (x + y) % 4 == 0:
+                t[y][x] = TEAM["red"]["r"]
+    for i in range(T):
+        if mask & UP:
+            t[0][i] = P["y1"]
+            t[1][i] = P["y0"] if i % 2 == 0 else P["y1"]
+        if mask & DOWN:
+            t[T - 1][i] = P["y2"]
+            t[T - 2][i] = P["y1"]
+        if mask & LEFT:
+            t[i][0] = P["y2"]
+            t[i][1] = P["y1"]
+        if mask & RIGHT:
+            t[i][T - 1] = P["y2"]
+            t[i][T - 2] = P["y1"]
+    if mask & UP:
+        for x in (2, 4, 6):
+            t[0][x] = P["y0"]
+    t[4][3], t[4][4], t[3][3], t[3][4] = P["y0"], P["y1"], P["y1"], P["y0"]
+    return placed_edges(t, mask)
+
+
 def wall_tile(base: Tile) -> Tile:
     tint = (26, 22, 36)
     return [[None if c is None else lerp(tint, c, 0.5) for c in row] for row in base]
@@ -354,6 +381,8 @@ def make_tile(material: str, variant: int, mask: int) -> Tile:
         return keystone_tile(mask, rng)
     if material in ("door_red", "door_blue"):
         return door_tile(material[5:], mask)
+    if material == "throne":
+        return throne_tile(mask)
     raise ValueError(material)
 
 

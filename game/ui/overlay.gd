@@ -123,8 +123,9 @@ func _layout() -> void:
 			else:
 				_add("join_ip", Rect2(cx + 110, y, 50, 14), "JOIN IP")
 			y -= 26.0
-			_add("play", Rect2(cx - 104, y, 100, 22), "PLAY CONQUEST", true)
-			_add("duel", Rect2(cx + 4, y, 100, 22), "DUEL 1V1")
+			_add("play", Rect2(cx - 104, y, 66, 22), "CONQUEST", true)
+			_add("siege", Rect2(cx - 34, y, 68, 22), "SIEGE")
+			_add("duel", Rect2(cx + 38, y, 66, 22), "DUEL 1V1")
 			y -= 20.0
 			_add("difficulty", Rect2(cx - 50, y, 100, 16), "BOTS: " + String(KFBot.LEVELS[difficulty]["name"]))
 			_class_row(cx, y - 52.0)

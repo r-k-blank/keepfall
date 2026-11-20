@@ -300,7 +300,8 @@ static func _melee(s: KFSession, p: KFPlayerSim, spec: Dictionary) -> void:
 	for side: int in sides:
 		var cell: Vector2i = _first_block_in_reach(s, p, side, reach)
 		var id: int = s.world.get_block(cell.x, cell.y)
-		if KFBlocks.is_wooden(id) and KFBlocks.is_breakable(id) and KFBlocks.door_team(id) != p.team:
+		var siege_target: bool = id == KFBlocks.THRONE
+		if (KFBlocks.is_wooden(id) or siege_target) and KFBlocks.is_breakable(id) and KFBlocks.door_team(id) != p.team:
 			s.damage_block(cell, block_damage, p)
 
 
