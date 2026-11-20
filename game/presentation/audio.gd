@@ -1,0 +1,180 @@
+class_name KFAudio
+extends Node
+## Plays the Sound Forge effects for session events and the music loops.
+## Effects fade with distance from the camera focus; nothing here touches the
+## simulation. A small pool of players keeps the cost fixed on phones.
+
+const DIR: String = "res://game/assets/generated/audio/"
+const POOL: int = 14
+const HEAR_RANGE: float = 380.0
+const SETTINGS_PATH: String = "user://settings.cfg"
+const STONY: Array[int] = [KFBlocks.STONE, KFBlocks.STONE_BLOCK, KFBlocks.GOLD_ORE, KFBlocks.BEDROCK, KFBlocks.KEYSTONE]
+
+var sound_on: bool = true
+var music_on: bool = true
+var listener: Vector2 = Vector2.ZERO
+var _streams: Dictionary = {}
+var _pool: Array[AudioStreamPlayer] = []
+var _next: int = 0
+var _music: AudioStreamPlayer
+var _music_name: String = ""
+var _last_played: Dictionary = {}
+var _was_charging: bool = false
+var _was_grounded: bool = true
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for i: int in POOL:
+		var player: AudioStreamPlayer = AudioStreamPlayer.new()
+		add_child(player)
+		_pool.append(player)
+	_music = AudioStreamPlayer.new()
+	_music.volume_db = -9.0
+	add_child(_music)
+	_load_settings()
+
+
+func _stream(sound: String) -> AudioStream:
+	if not _streams.has(sound):
+		var path: String = DIR + sound + (".ogg" if sound.begins_with("music_") else ".wav")
+		var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
+		if stream is AudioStreamOggVorbis:
+			(stream as AudioStreamOggVorbis).loop = true
+		_streams[sound] = stream
+	return _streams[sound]
+
+
+## Plays an effect. `at` = INF means "not in the world" (UI, stingers).
+func play(sound: String, at: Vector2 = Vector2.INF, volume_db: float = 0.0, min_gap: float = 0.03) -> void:
+	if not sound_on:
+		return
+	var now: float = Time.get_ticks_msec() / 1000.0
+	if now - float(_last_played.get(sound, -10.0)) < min_gap:
+		return
+	var vol: float = volume_db
+	if at != Vector2.INF:
+		var d: float = at.distance_to(listener)
+		if d > HEAR_RANGE:
+			return
+		vol -= d / HEAR_RANGE * 20.0
+	var stream: AudioStream = _stream(sound)
+	if stream == null:
+		return
+	_last_played[sound] = now
+	var player: AudioStreamPlayer = _pool[_next]
+	_next = (_next + 1) % POOL
+	player.stream = stream
+	player.volume_db = vol
+	player.pitch_scale = randf_range(0.94, 1.06)
+	player.play()
+
+
+func play_music(track: String) -> void:
+	if track == _music_name and _music.playing == music_on:
+		return
+	_music_name = track
+	_music.stop()
+	if not music_on or track == "":
+		return
+	_music.stream = _stream(track)
+	_music.play()
+
+
+func set_sound(on: bool) -> void:
+	sound_on = on
+	music_on = on
+	_save_settings()
+	var track: String = _music_name
+	_music_name = ""
+	play_music(track)
+
+
+## Per-frame state sounds for the focused player (bow creak, landing).
+func update(focus: KFPlayerSim) -> void:
+	if focus == null:
+		return
+	listener = focus.pos
+	var charging: bool = focus.alive and focus.charging and focus.cls == KFClasses.ARCHER
+	if charging and not _was_charging:
+		play("bow_draw", focus.pos, -4.0)
+	_was_charging = charging
+	if focus.alive and focus.grounded and not _was_grounded:
+		play("land", focus.pos, -6.0, 0.15)
+	_was_grounded = focus.grounded or not focus.alive
+
+
+func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> void:
+	for e: Dictionary in events:
+		var at: Vector2 = Vector2.INF
+		if e.has("pos"):
+			at = e["pos"]
+		elif e.has("cell"):
+			at = KFWorldGrid.cell_center(e["cell"])
+		elif e.has("id") and session.player_by_id(int(e["id"])) != null:
+			at = session.player_by_id(int(e["id"])).pos
+		match String(e["type"]):
+			"attack":
+				var kind: int = int(e["kind"])
+				play("swing_heavy" if kind == KFCombat.Attack.POWER or kind == KFCombat.Attack.SPIN else "swing", at)
+			"hurt":
+				play("hit", at)
+			"blocked":
+				play("block", at)
+			"killed":
+				play("death", at)
+			"projectile":
+				var shooter: KFPlayerSim = session.player_by_id(int(e["owner"]))
+				var where: Vector2 = shooter.pos if shooter != null else Vector2.INF
+				play("fuse" if int(e["kind"]) == KFProjectile.Kind.BOMB else "bow_shoot", where)
+			"arrow_stuck":
+				play("arrow_hit", at, -3.0)
+			"explosion":
+				play("explosion", at, 2.0)
+			"dig_hit":
+				var block: int = int(e["block"])
+				var sound: String = "dig_dirt"
+				if STONY.has(block):
+					sound = "dig_stone"
+				elif KFBlocks.is_wooden(block):
+					sound = "dig_wood"
+				play(sound, at, -2.0)
+			"placed":
+				play("place", at, -3.0, 0.04)
+			"broken":
+				play("crumble", at, -4.0, 0.06)
+			"chunk_shattered":
+				var chunk: KFFallingChunk = e["chunk"]
+				play("collapse", chunk.world_rect().get_center(), 2.0, 0.2)
+			"flag_taken":
+				play("flag_taken")
+			"flag_returned":
+				play("flag_returned")
+			"flag_captured":
+				play("flag_captured")
+			"phase":
+				play("horn")
+			"rush":
+				play("rush", at)
+			"respawned":
+				play("respawn", at, -6.0)
+			"rope", "scaffold":
+				play("place", at)
+			"match_end":
+				var winner: int = int(e["winner"])
+				play("victory" if winner == focus_team else "defeat")
+
+
+func _load_settings() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		sound_on = bool(cfg.get_value("audio", "sound", true))
+		music_on = bool(cfg.get_value("audio", "music", true))
+
+
+func _save_settings() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("audio", "sound", sound_on)
+	cfg.set_value("audio", "music", music_on)
+	cfg.save(SETTINGS_PATH)

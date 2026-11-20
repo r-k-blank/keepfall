@@ -27,6 +27,7 @@ var pixel_view: KFPixelViewport
 var world_view: KFWorldView
 var ui: KFUIRoot
 var input: KFInputRouter
+var audio: KFAudio
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -51,6 +52,9 @@ func _ready() -> void:
 	input = KFInputRouter.new()
 	add_child(input)
 	input.setup(pixel_view, ui)
+	audio = KFAudio.new()
+	add_child(audio)
+	ui.overlay.sound_on = audio.sound_on
 	if _args.has("class"):
 		ui.overlay.chosen_class = maxi(0, KFClasses.NAMES.find(String(_args["class"])))
 	if _args.has("difficulty"):
@@ -123,7 +127,11 @@ func _build_view() -> void:
 
 
 func _on_overlay(id: String) -> void:
+	audio.play("click")
 	match id:
+		"sound":
+			audio.set_sound(not audio.sound_on)
+			ui.overlay.sound_on = audio.sound_on
 		"play", "again":
 			_start_match(ui.overlay.chosen_class)
 		"sandbox":
@@ -173,6 +181,8 @@ func _physics_process(delta: float) -> void:
 	var events: Array[Dictionary] = session.take_events()
 	world_view.consume(events)
 	ui.hud.consume(events)
+	var focus: KFPlayerSim = session.player_by_id(focus_id)
+	audio.consume(events, session, focus.team if focus != null else 0)
 
 
 func _process(delta: float) -> void:
@@ -180,6 +190,8 @@ func _process(delta: float) -> void:
 	if state == State.MENU:
 		focus = _attract_focus()
 	ui.sync(focus, session, state != State.MENU)
+	audio.update(focus)
+	audio.play_music(_music_for_state())
 	if state == State.MATCH:
 		var ended: bool = game.finished()
 		if ended:
@@ -199,6 +211,16 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var key: InputEventKey = event as InputEventKey
 	if key != null and key.pressed and not key.echo and key.physical_keycode == KEY_ESCAPE and state != State.MENU:
 		_on_overlay("resume" if paused else "pause")
+
+
+func _music_for_state() -> String:
+	if state == State.MATCH and session.mode != null:
+		match session.mode.phase:
+			KFConquest.Phase.WAR:
+				return "music_battle"
+			KFConquest.Phase.ENDED:
+				return ""
+	return "music_menu"
 
 
 ## Menu background: follow a living bot, switching when it dies.

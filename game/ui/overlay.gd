@@ -25,6 +25,7 @@ var difficulty: int = 1
 var version: String = ""
 ## A match is running: show the pause button when no screen is open.
 var in_match: bool = false
+var sound_on: bool = true
 var _buttons: Dictionary = {}          # id -> Rect2
 var _labels: Dictionary = {}           # id -> String
 var _selected: Dictionary = {}         # id -> bool
@@ -110,6 +111,7 @@ func _layout() -> void:
 			_add("difficulty", Rect2(cx - 50, 150, 100, 16), "BOTS: " + String(KFBot.LEVELS[difficulty]["name"]))
 			_add("play", Rect2(cx - 50, 172, 100, 22), "PLAY CONQUEST", true)
 			_add("sandbox", Rect2(cx - 50, 200, 100, 14), "SANDBOX")
+			_add("sound", Rect2(size.x - 62, size.y - 18, 58, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
 		Screen.DEAD:
 			_class_row(cx, 100.0)
 			if in_match:
@@ -118,6 +120,7 @@ func _layout() -> void:
 			_add("resume", Rect2(cx - 50, 96, 100, 20), "RESUME", true)
 			_add("respawn", Rect2(cx - 50, 122, 100, 16), "STUCK? RESPAWN")
 			_add("menu", Rect2(cx - 50, 144, 100, 16), "MAIN MENU")
+			_add("sound", Rect2(cx - 50, 166, 100, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
 		Screen.RESULTS:
 			_add("again", Rect2(cx - 104, size.y - 30, 100, 20), "PLAY AGAIN", true)
 			_add("menu", Rect2(cx + 4, size.y - 30, 100, 20), "MAIN MENU")
