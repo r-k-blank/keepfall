@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 — Frostpeak și gamepad (20.11.2026)
+
+- **Al doilea bioam, Frostpeak:** zăpadă, pini cu brumă și cer rece. Seed-ul hărții alege între Greenvale și Frostpeak.
+- **Gamepad Bluetooth:** stick pentru mișcare, stickul drept pentru ochire, A săritură, X atac, B scut, Y abilitatea specială, LB/RB schimbă unealta.
+
 ## 0.3.1 — Performanță pentru telefoane slabe (20.11.2026)
 
 - **Galaxy J4+ măsurat la 22 FPS.** Am refăcut ce costa cel mai mult:
