@@ -16,11 +16,11 @@ const QUEST_KINDS: Array = [
 	["win", "WIN %d MATCH", 1, 1],
 	["kills", "DEFEAT %d ENEMIES", 6, 12],
 	["capture", "CAPTURE %d FLAG", 1, 1],
-	["take", "GRAB THE ENEMY FLAG %d TIMES", 2, 3],
+	["take", "GRAB THEIR FLAG %d TIMES", 2, 3],
 	["blocks", "PLACE %d BLOCKS", 30, 60],
-	["play_knight", "PLAY %d MATCHES AS KNIGHT", 2, 2],
-	["play_archer", "PLAY %d MATCHES AS ARCHER", 2, 2],
-	["play_builder", "PLAY %d MATCHES AS BUILDER", 2, 2],
+	["play_knight", "PLAY %d GAMES AS KNIGHT", 2, 2],
+	["play_archer", "PLAY %d GAMES AS ARCHER", 2, 2],
+	["play_builder", "PLAY %d GAMES AS BUILDER", 2, 2],
 ]
 
 var xp: int = 0

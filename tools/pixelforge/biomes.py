@@ -1,9 +1,8 @@
 """Biome variants by palette mapping: Frostpeak (snow) from the Greenvale art.
 
 Pixel Forge art uses one palette, so a biome is a colour map applied to the
-generated terrain atlas and background layers. Grass turns to snow, tree
-canopies to frosted pines, hills to snowfields and the sky colder.
-Run after tiles.py and backgrounds.py (build.py does).
+generated terrain atlas. Grass turns to snow and tree canopies to frosted pines.
+Backgrounds have their own Frostpeak palette (backgrounds.py). Run after tiles.py.
 """
 from __future__ import annotations
 
@@ -18,13 +17,6 @@ SNOW = {
 PINE = {
     P["g0"]: (196, 222, 212), P["g1"]: (64, 112, 96), P["g2"]: (42, 82, 74), P["g3"]: (26, 54, 54),
 }
-HILLS = {P["hill"]: (196, 210, 226), P["hill_dark"]: (150, 168, 192)}
-SKY = {
-    P["sky0"]: (36, 52, 92), P["sky1"]: (58, 86, 132), P["sky2"]: (92, 128, 170), P["sky3"]: (138, 170, 204),
-    P["sky4"]: (184, 206, 226), P["sky5"]: (224, 234, 242),
-}
-MOUNTAINS = {P["far"]: (126, 140, 172), P["far_sh"]: (100, 114, 148)}
-HILL_FILL = (150, 168, 192)
 
 
 def remap(img: Image.Image, mapping: dict, box: tuple | None = None) -> Image.Image:
@@ -51,9 +43,6 @@ def frost_terrain() -> Image.Image:
 def build() -> list[str]:
     items = {
         "terrain_frost.png": frost_terrain(),
-        "bg_sky_frost.png": remap(Image.open(OUT_DIR / "bg_sky.png").convert("RGBA"), SKY),
-        "bg_mountains_frost.png": remap(Image.open(OUT_DIR / "bg_mountains.png").convert("RGBA"), MOUNTAINS),
-        "bg_hills_frost.png": remap(Image.open(OUT_DIR / "bg_hills.png").convert("RGBA"), HILLS),
     }
     for name, img in items.items():
         save(img, OUT_DIR / name, preview_scale=4 if name.startswith("terrain") else 0)

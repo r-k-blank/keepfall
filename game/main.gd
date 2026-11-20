@@ -13,11 +13,12 @@ extends Node
 ##   --capture=PATH         save a screenshot after --frames=N simulation ticks, then quit
 ##   --demo=collapse|dig|build   scripted sandbox inputs for captures
 ##   --teleport=X,Y         sandbox: start at cell X,Y
+##   --screen=pause|help    open a screen at once (for captures; pause needs --match)
 
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.4.0"
+const VERSION: String = "0.5.0"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU
@@ -94,7 +95,7 @@ func _ready() -> void:
 		_join_lan(String(_args["join"]) if _args["join"] is String else "")
 	else:
 		_start_attract()
-		if _args.has("help"):
+		if _args.has("help") or String(_args.get("screen", "")) == "help":
 			ui.overlay.show_screen(KFOverlay.Screen.HELP)
 		elif not _args.has("spectate"):
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
@@ -254,6 +255,8 @@ func _build_view() -> void:
 		world_view.camera.snap_to(world_view.fixed_focus)
 	world_view.effects.max_particles = 140 if low_quality else KFEffects.MAX_PARTICLES
 	ui.touch.cancel_all()
+	if not _args.has("record"):
+		ui.overlay.fade_in()
 
 
 func _on_overlay(id: String) -> void:
@@ -269,11 +272,10 @@ func _on_overlay(id: String) -> void:
 		"help_back":
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 		"play":
-			_start_match(ui.overlay.chosen_class)
-		"duel":
-			_start_match(KFClasses.KNIGHT, false, "duel")
-		"siege":
-			_start_match(ui.overlay.chosen_class, false, "siege")
+			var mode_name: String = ui.overlay.chosen_mode
+			_start_match(KFClasses.KNIGHT if mode_name == "duel" else ui.overlay.chosen_class, false, mode_name)
+		"difficulty":
+			_save_menu_choices()
 		"again":
 			if state == State.CLIENT:
 				_on_overlay("menu")
@@ -310,6 +312,18 @@ func _on_overlay(id: String) -> void:
 		_:
 			if id.begins_with("class_") and (state == State.MATCH or state == State.CLIENT):
 				pending_class = int(id.trim_prefix("class_"))
+			elif (id.begins_with("class_") or id.begins_with("mode_")) and state == State.MENU:
+				_save_menu_choices()
+
+
+## The menu remembers the last class, mode and bot level between launches.
+func _save_menu_choices() -> void:
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.load(KFAudio.SETTINGS_PATH)
+	cfg.set_value("menu", "class", ui.overlay.chosen_class)
+	cfg.set_value("menu", "mode", ui.overlay.chosen_mode)
+	cfg.set_value("menu", "difficulty", ui.overlay.difficulty)
+	cfg.save(KFAudio.SETTINGS_PATH)
 
 
 # ------------------------------------------------------------------ loop
@@ -390,7 +404,9 @@ func _process(delta: float) -> void:
 			_start_attract()
 	if _args.has("record"):
 		_record_frame()
-	if _args.has("capture") and not _capturing and session.tick >= int(_args.get("frames", 30)):
+	if String(_args.get("screen", "")) == "pause" and state == State.MATCH and not paused and session.tick >= int(_args.get("frames", 30)) - 1:
+		_on_overlay("pause")
+	if _args.has("capture") and not _capturing and (session.tick >= int(_args.get("frames", 30)) or paused):
 		_capturing = true
 		_capture(String(_args["capture"]))
 
@@ -430,6 +446,12 @@ func _load_quality() -> void:
 		_set_low_quality(true)
 	if bool(cfg.get_value("controls", "left_handed", false)):
 		_set_left_handed(true, false)
+	ui.overlay.chosen_class = clampi(int(cfg.get_value("menu", "class", ui.overlay.chosen_class)), 0, KFClasses.COUNT - 1)
+	var saved_mode: String = String(cfg.get_value("menu", "mode", ui.overlay.chosen_mode))
+	for spec: Array in KFOverlay.MODES:
+		if String(spec[0]) == saved_mode:
+			ui.overlay.chosen_mode = saved_mode
+	ui.overlay.difficulty = clampi(int(cfg.get_value("menu", "difficulty", ui.overlay.difficulty)), 0, KFBot.LEVELS.size() - 1)
 
 
 func _set_left_handed(on: bool, save: bool = true) -> void:

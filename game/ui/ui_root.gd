@@ -39,9 +39,10 @@ func setup(pixel_view: KFPixelViewport, terrain_texture: Texture2D, with_touch: 
 func sync(player: KFPlayerSim, session: KFSession, gameplay: bool) -> void:
 	hud.player = player
 	hud.session = session
-	hud.visible = gameplay
+	var results: bool = overlay.screen == KFOverlay.Screen.RESULTS
+	hud.visible = gameplay and not results
 	hotbar.player = player
-	hotbar.visible = gameplay
+	hotbar.visible = gameplay and not results
 	touch.player = player
 	touch.gameplay_visible = gameplay and player.alive
 	overlay.player = player

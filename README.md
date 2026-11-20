@@ -4,9 +4,9 @@ Joc de asediu medieval 2D pentru telefon: construiești un castel bloc cu bloc, 
 
 **Planul complet:** [docs/PLAN_TOTAL_DEZVOLTARE.md](docs/PLAN_TOTAL_DEZVOLTARE.md). **Ce s-a schimbat:** [CHANGELOG.md](CHANGELOG.md).
 
-## Starea actuală: versiunea 0.4.0
+## Starea actuală: versiunea 0.5.0
 
-Trei moduri contra boților: **Conquest 3v3** (steaguri), **Siege** (distrugi Tronul unui castel gata construit) și **Duel 1v1** (doi Knight, 3 runde). În Conquest, tu și doi boți joci contra trei boți. Se poate juca și **cu prietenii în rețeaua locală**: unul apasă HOST LAN, ceilalți JOIN LAN, iar fiecare preia locul unui bot. Există sunet și muzică, nivel, titluri și misiuni zilnice.
+Trei moduri contra boților, pe care le alegi din meniu înainte de PLAY: **Conquest 3v3** (steaguri), **Siege** (distrugi Tronul unui castel gata construit) și **Duel 1v1** (doi Knight, 3 runde). În Conquest, tu și doi boți joci contra trei boți. Se poate juca și **cu prietenii în rețeaua locală**: unul apasă HOST LAN, ceilalți JOIN LAN, iar fiecare preia locul unui bot. Există sunet și muzică, nivel, titluri și misiuni zilnice.
 
 1. **Faza de construcție (90 s):** o barieră ține echipele separate. Builder-ii ridică turnul-poartă și zidul.
 2. **Războiul (6,5 min):** aduci steagul inamic la steagul tău, cât timp al tău e acasă. Prima echipă cu 3 capturi câștigă. La final, la egalitate, decid eliminările.
@@ -47,6 +47,6 @@ Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 bl
 | `Lab.cmd --matches=10` | Laboratorul de simulare: meciuri bot contra bot, echilibru pe clase, boți blocați, cost pe tick (`--strict` pentru CI) |
 | `python tools/pixelforge/build.py` | Regenerează toată arta, sunetele și muzica în `game/assets/generated/` |
 | `tools\build_android.cmd` | Artă → import → teste → APK semnat de depanare |
-| `Godot_console --path . -- --spectate --capture=x.png --frames=3000` | Captură automată. Opțiuni: `--match --class=archer`, `--sandbox`, `--demo=collapse`, `--touch-ui`, `--seed=` |
+| `Godot_console --path . -- --spectate --capture=x.png --frames=3000` | Captură automată. Opțiuni: `--match --class=archer`, `--siege`, `--duel`, `--sandbox`, `--demo=collapse`, `--touch-ui`, `--seed=`, `--screen=pause` sau `--screen=help` |
 
 Prototipul vechi „Piatra și Apele” (v0.7) e arhivat în `_legacy/` și în tag-ul git `arhiva-piatra-si-apele-v0.7`.

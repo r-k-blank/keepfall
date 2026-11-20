@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 — Interfață și grafică noi (20.11.2026)
+
+- **Kit de interfață desenat în Pixel Forge:**
+  - rame și butoane cu relief, cu stările normal, evidențiat, selectat și apăsat;
+  - un font mare 5x7 pentru titluri, butoane și anunțuri;
+  - logo KEEPFALL auriu, în relief.
+- **Meniul nou:**
+  - alegi clasa și modul (fiecare mod are o descriere scurtă), apoi apeși butonul mare PLAY;
+  - jocul ține minte ultima clasă, ultimul mod și nivelul boților;
+  - profilul și misiunile zilnice stau într-o ramă, cu bare de progres.
+- **Ecranele de pauză, ajutor și rezultate** au ramă și titluri mari. La final, cel mai bun jucător primește o coroană.
+- **HUD:**
+  - scorul și cronometrul au plăcuțele lor, deci nu se mai pierd peste nori;
+  - inimile și resursele au fundal;
+  - anunțurile apar pe o bandă, iar kill feed-ul pe plăcuțe;
+  - în Siege, starea Tronului se vede ca o bară.
+- **Fundal nou:**
+  - cer în degrade fin, cu soare;
+  - nori pe două straturi, care se mișcă încet;
+  - două lanțuri de munți și o pădure în depărtare, cu un castel.
+- **Decorațiuni pe sol:** iarbă, flori, ciuperci și pietricele; în Frostpeak, smocuri de zăpadă și cristale de gheață. Dispar când sapi sau construiești peste ele.
+- **Tranziție de la negru** la fiecare schimbare de ecran. Butoanele tactile au un aspect nou.
+- **Teste:** 1752 de verificări. Cele noi confirmă că butoanele din meniu încap și nu se suprapun pe cinci formate de ecran.
+
 ## 0.4.0 — Modurile Siege și Duel (20.11.2026)
 
 - **Siege:**

@@ -160,35 +160,24 @@ def ring(radius: int, ring_color, fill_color, fill_alpha: int, ring_alpha: int =
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     px = img.load()
     c = radius + 1
+    light = tuple(min(255, int(v * 1.35 + 18)) for v in fill_color)
+    dark = tuple(int(v * 0.7) for v in fill_color)
     for y in range(size):
         for x in range(size):
             d = math.hypot(x - c, y - c)
             if d < radius - 1.0:
-                px[x, y] = fill_color + (fill_alpha,)
+                # lit from the top, with a bright arc on the upper left
+                t = (y - c) / radius * 0.5 + 0.5
+                shade = tuple(int(light[i] + (dark[i] - light[i]) * t) for i in range(3))
+                alpha = fill_alpha
+                if d >= radius - 3.0 and x - c < -0.25 * radius and y - c < -0.25 * radius:
+                    shade = tuple(min(255, v + 60) for v in shade)
+                    alpha = min(255, fill_alpha + 50)
+                px[x, y] = shade + (alpha,)
             elif d < radius + 0.4:
                 px[x, y] = ring_color + (ring_alpha,)
             elif d < radius + 1.4:
                 px[x, y] = OUT + (int(ring_alpha * 0.8),)
-    return img
-
-
-def slot(selected: bool) -> Image.Image:
-    s = 20
-    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    px = img.load()
-    for y in range(s):
-        for x in range(s):
-            edge = x in (0, s - 1) or y in (0, s - 1)
-            border = x in (1, s - 2) or y in (1, s - 2)
-            if edge:
-                c, a = (P["y0"] if selected else OUT), 255
-            elif border:
-                c, a = (P["y1"] if selected else (P["w1"] if (x == 1 or y == 1) else P["w2"])), 235
-            else:
-                c, a = P["ui_dark"], 190
-            px[x, y] = c + (a,)
-    for x, y in ((1, 1), (s - 2, 1), (1, s - 2), (s - 2, s - 2)):
-        px[x, y] = (P["y0"] if selected else P["m1"]) + (255,)
     return img
 
 
@@ -257,8 +246,6 @@ def build() -> list[str]:
         "btn_small.png": ring(14, P["m1"], (36, 30, 44), 140),
         "joy_base.png": ring(24, P["m1"], (30, 26, 40), 70, 150),
         "joy_knob.png": ring(10, P["m0"], P["m2"], 160, 220),
-        "slot.png": slot(False),
-        "slot_selected.png": slot(True),
         "icon_pick.png": icon(ICON_PICK, {"m": P["m1"], "M": P["m2"], "W": P["w1"]}),
         "icon_jump.png": icon(ICON_JUMP, {"1": P["ui_text"]}),
         "icon_wood.png": icon(ICON_WOOD, {"1": P["w2"], "2": P["w1"], "3": P["w0"]}),

@@ -120,25 +120,28 @@ func _draw() -> void:
 		var a: float = clampf(_banner_time * 2.0, 0.0, 1.0)
 		var c: Color = _banner_color
 		c.a = a
-		_text_big(_banner, Vector2(size.x * 0.5, 54.0), 2, c)
+		_ribbon_text(_banner, 58.0, c, a)
 	if _tip_time > 0.0 and player.alive:
 		var w: float = KFPixelText.width(_tip) + 12.0
 		var a: float = clampf(_tip_time, 0.0, 1.0)
-		var r: Rect2 = Rect2(roundf(size.x * 0.5 - w * 0.5), 36, w, 11)
-		draw_rect(r, Color(0.1, 0.08, 0.14, 0.75 * a))
-		draw_rect(r.grow(-0.5), Color(1.0, 0.84, 0.37, 0.8 * a), false, 1.0)
-		KFPixelText.draw(self, _tip, r.position + Vector2(6, 3), Color(0.98, 0.96, 0.9, a))
+		var r: Rect2 = Rect2(roundf(size.x * 0.5 - w * 0.5), 38, w, 12)
+		KFUISkin.plate(self, r, a)
+		draw_rect(Rect2(r.position.x + 2, r.position.y + 1, 2, r.size.y - 2), Color(GOLD, 0.9 * a))
+		KFPixelText.draw(self, _tip, r.position + Vector2(7, 4), Color(TEXT, a))
 	if not player.alive:
-		_text_big("RESPAWN IN %d" % ceili(maxf(0.0, player.respawn_timer)), Vector2(size.x * 0.5, 74.0), 2, TEXT)
+		_ribbon_text("RESPAWN IN %d" % ceili(maxf(0.0, player.respawn_timer)), 82.0, TEXT, 1.0)
 	if show_special and player.alive:
 		var tex: Texture2D = _tex[["icon_rush", "icon_rope", "icon_scaffold"][player.cls]]
-		var at: Vector2 = Vector2(6, size.y - 18)
 		var ready: bool = player.special_cd <= 0.0
-		draw_texture(tex, at, Color.WHITE if ready else Color(0.45, 0.45, 0.5))
 		var label: String = "E " + (KFClasses.SPECIAL_NAMES[player.cls] if ready else "%d" % ceili(player.special_cd))
-		KFPixelText.draw(self, label, at + Vector2(tex.get_width() + 3, 3), TEXT if ready else DIM)
+		var box: Rect2 = Rect2(3, size.y - 19, tex.get_width() + KFPixelText.width(label) + 12, 16)
+		KFUISkin.plate(self, box)
+		draw_texture(tex, Vector2(box.position.x + 3, roundf(box.get_center().y - tex.get_height() * 0.5)), Color.WHITE if ready else Color(0.45, 0.45, 0.5))
+		KFPixelText.draw(self, label, Vector2(box.position.x + tex.get_width() + 6, box.position.y + 6), TEXT if ready else DIM)
 	if net_status != "":
-		KFPixelText.draw(self, net_status, Vector2(5, size.y - 9), Color(0.7, 0.9, 1.0))
+		var nw: float = KFPixelText.width(net_status) + 8.0
+		KFUISkin.plate(self, Rect2(2, 30, nw, 10), 0.8)
+		KFPixelText.draw(self, net_status, Vector2(6, 33), Color(0.7, 0.9, 1.0))
 	if show_fps:
 		var fps: String = "%d FPS" % Engine.get_frames_per_second()
 		KFPixelText.draw(self, fps, Vector2(size.x - KFPixelText.width(fps) - 5, size.y - 9), Color(0.75, 0.9, 0.75))
@@ -168,6 +171,11 @@ func _draw_danger() -> void:
 func _draw_health() -> void:
 	var hearts: int = ceili(player.max_health / 2.0)
 	var hp: int = maxi(0, player.health)
+	var with_resources: bool = player.cls == KFClasses.BUILDER or session == null or session.mode == null
+	var w: float = hearts * 9.0 + 5.0
+	if with_resources:
+		w = maxf(w, _resources_width() + 6.0)
+	KFUISkin.plate(self, Rect2(2, 2, w, 24.0 if with_resources else 13.0))
 	for i: int in hearts:
 		var key: String = "heart_empty"
 		if hp >= (i + 1) * 2:
@@ -175,6 +183,14 @@ func _draw_health() -> void:
 		elif hp == i * 2 + 1:
 			key = "heart_half"
 		draw_texture(_tex[key], Vector2(4 + i * 9, 4))
+
+
+func _resources_width() -> float:
+	var total: float = 0.0
+	for key: String in _keys:
+		var icon: Texture2D = _tex["icon_" + key]
+		total += icon.get_width() + 6 + KFPixelText.width(str(int(player.inventory.get(key, 0)))) + 4
+	return total - 4.0
 
 
 func _draw_resources() -> void:
@@ -192,36 +208,43 @@ func _draw_score(m: KFConquest) -> void:
 	if m is KFSiege:
 		_draw_siege(m as KFSiege, cx)
 		return
-	var red: String = str(m.score[0])
-	var blue: String = str(m.score[1])
-	draw_rect(Rect2(cx - 42, 2, 84, 20), Color(0.1, 0.08, 0.14, 0.55))
-	draw_texture(_tex["icon_flag_red"], Vector2(cx - 40, 4))
-	_text_big(red, Vector2(cx - 22, 6), 2, KFTeams.COLORS[0].lightened(0.2))
-	KFPixelText.draw(self, ":", Vector2(cx - 1, 8), TEXT)
-	_text_big(blue, Vector2(cx + 22, 6), 2, KFTeams.COLORS[1].lightened(0.2))
-	draw_texture(_tex["icon_flag_blue"], Vector2(cx + 31, 4))
-	if not m.has_flags:
-		var duel: KFDuel = m as KFDuel
-		var secs_r: int = ceili(maxf(0.0, m.time_left))
-		var label_r: String = "ROUND %d  %d:%02d" % [duel.round_number if duel != null else 1, secs_r / 60, secs_r % 60]
-		KFPixelText.draw(self, label_r, Vector2(cx - KFPixelText.width(label_r) * 0.5, 25), TEXT if secs_r > 10 else Color(1.0, 0.5, 0.4))
-		return
+	cx = floorf(cx)
+	KFUISkin.plate(self, Rect2(cx - 44, 2, 88, 21))
+	draw_texture(_tex["icon_flag_red"], Vector2(cx - 41, 6))
+	draw_texture(_tex["icon_flag_blue"], Vector2(cx + 32, 6))
+	KFPixelText.draw_big_centered(self, str(m.score[0]), Vector2(cx - 18, 5), KFTeams.COLORS[0].lightened(0.25), 2)
+	KFPixelText.draw_big_centered(self, str(m.score[1]), Vector2(cx + 19, 5), KFTeams.COLORS[1].lightened(0.25), 2)
+	KFPixelText.draw_big(self, ":", Vector2(cx, 9), TEXT)
 	var secs: int = ceili(maxf(0.0, m.time_left))
 	var clock: String = "%d:%02d" % [secs / 60, secs % 60]
 	var label: String = clock
 	var color: Color = TEXT
-	if m.phase == KFConquest.Phase.BUILD:
+	if not m.has_flags:
+		var duel: KFDuel = m as KFDuel
+		label = "ROUND %d  %s" % [duel.round_number if duel != null else 1, clock]
+		if secs <= 10:
+			color = Color(1.0, 0.5, 0.4)
+	elif m.phase == KFConquest.Phase.BUILD:
 		label = "BUILD " + clock
 		color = Color(0.7, 0.9, 1.0)
 	elif m.phase == KFConquest.Phase.WAR and secs <= 30:
 		color = Color(1.0, 0.5, 0.4)
-	KFPixelText.draw(self, label, Vector2(cx - KFPixelText.width(label) * 0.5, 25), color)
+	_clock_plate(label, cx, 24.0, color)
+	if not m.has_flags:
+		return
 	for team: int in 2:
 		if m.flag_state[team] != KFConquest.Flag.HOME:
 			var icon: Texture2D = _tex["icon_flag_" + KFTeams.NAMES[team]]
-			var x: float = cx - 52 if team == 0 else cx + 44
+			var x: float = cx - 58 if team == 0 else cx + 47
 			if fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
-				draw_texture(icon, Vector2(x, 10), Color(1, 1, 1, 0.8))
+				draw_texture(icon, Vector2(x, 8), Color(1, 1, 1, 0.9))
+
+
+## The timer on its own small plate under the score, readable over clouds.
+func _clock_plate(label: String, cx: float, y: float, color: Color) -> void:
+	var w: float = KFPixelText.width_big(label) + 10.0
+	KFUISkin.plate(self, Rect2(roundf(cx - w * 0.5), y, w, 12))
+	KFPixelText.draw_big_centered(self, label, Vector2(cx, y + 3), color)
 
 
 ## Arrows at the screen edge toward flags that are out of view, with the
@@ -249,17 +272,19 @@ func _draw_flag_markers(m: KFConquest) -> void:
 
 
 func _draw_siege(m: KFSiege, cx: float) -> void:
+	cx = floorf(cx)
 	var pct: int = roundi(100.0 * m.throne_hp() / maxf(1.0, m.throne_hp_max))
 	var line1: String = "THRONE %d%%" % pct
 	var line2: String = "TICKETS %d" % maxi(0, m.tickets)
+	KFUISkin.plate(self, Rect2(cx - 64, 2, 128, 25))
+	KFPixelText.draw_big(self, line1, Vector2(cx - 60, 5), GOLD)
+	var tickets_w: float = KFPixelText.width(line2)
+	KFPixelText.draw(self, line2, Vector2(cx + 60 - tickets_w, 6), KFTeams.COLORS[m.attackers()].lightened(0.35))
+	KFUISkin.bar(self, Rect2(cx - 60, 16, 120, 7), pct / 100.0, KFTeams.COLORS[m.DEFENDERS])
 	var secs: int = ceili(maxf(0.0, m.time_left))
 	var clock: String = ("BUILD " if m.phase == KFConquest.Phase.BUILD else "") + "%d:%02d" % [secs / 60, secs % 60]
-	draw_rect(Rect2(cx - 50, 2, 100, 30), Color(0.1, 0.08, 0.14, 0.55))
-	KFPixelText.draw(self, line1, Vector2(cx - 46, 6), Color(1.0, 0.84, 0.37))
-	draw_rect(Rect2(cx - 46, 13, 92, 3), Color(0.2, 0.16, 0.22))
-	draw_rect(Rect2(cx - 46, 13, 92.0 * pct / 100.0, 3), KFTeams.COLORS[m.DEFENDERS])
-	KFPixelText.draw(self, line2, Vector2(cx - 46, 19), KFTeams.COLORS[m.attackers()].lightened(0.3))
-	KFPixelText.draw(self, clock, Vector2(cx + 46 - KFPixelText.width(clock), 19), TEXT)
+	var color: Color = Color(0.7, 0.9, 1.0) if m.phase == KFConquest.Phase.BUILD else (Color(1.0, 0.5, 0.4) if secs <= 30 else TEXT)
+	_clock_plate(clock, cx, 28.0, color)
 
 
 func _draw_feed() -> void:
@@ -268,21 +293,22 @@ func _draw_feed() -> void:
 		var killer: KFPlayerSim = entry["killer"]
 		var victim: KFPlayerSim = entry["victim"]
 		var a: float = clampf(float(entry["t"]), 0.0, 1.0)
-		var right: float = size.x - 20.0
+		var right: float = size.x - 21.0
 		var vw: int = KFPixelText.width(victim.name)
-		KFPixelText.draw(self, victim.name, Vector2(right - vw, y), KFTeams.COLORS[victim.team].lightened(0.3) * Color(1, 1, 1, a))
 		var icon: Texture2D = _tex["icon_kill"]
 		var ix: float = right - vw - icon.get_width() - 2
+		var kw: int = KFPixelText.width(killer.name) if killer != null else 0
+		var left: float = ix - (kw + 2 if killer != null else 0)
+		KFUISkin.plate(self, Rect2(left - 4, y - 3, right - left + 8, 11), 0.85 * a)
+		KFPixelText.draw(self, victim.name, Vector2(right - vw, y), KFTeams.COLORS[victim.team].lightened(0.3) * Color(1, 1, 1, a))
 		draw_texture(icon, Vector2(ix, y - 1), Color(1, 1, 1, a))
 		if killer != null:
-			var kw: int = KFPixelText.width(killer.name)
 			KFPixelText.draw(self, killer.name, Vector2(ix - kw - 2, y), KFTeams.COLORS[killer.team].lightened(0.3) * Color(1, 1, 1, a))
-		y += 9.0
+		y += 12.0
 
 
-## Pixel text scaled by an integer factor, centred on `center`.
-func _text_big(text: String, center: Vector2, factor: int, color: Color) -> void:
-	var w: float = KFPixelText.width(text) * factor
-	draw_set_transform(Vector2(roundf(center.x - w * 0.5), roundf(center.y)), 0.0, Vector2(factor, factor))
-	KFPixelText.draw(self, text, Vector2.ZERO, color)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+## Big text on a ribbon across the screen (announcements, respawn timer).
+func _ribbon_text(text: String, y: float, color: Color, alpha: float) -> void:
+	var w: float = KFPixelText.width_big(text) * 2.0
+	KFUISkin.ribbon(self, Vector2(size.x * 0.5, y + 7.0), w * 0.5 + 14.0, 22.0, alpha)
+	KFPixelText.draw_big_centered(self, text, Vector2(size.x * 0.5, y), color, 2, true)

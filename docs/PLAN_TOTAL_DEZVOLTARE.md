@@ -13,6 +13,11 @@ Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Pia
 - **Faza 1b e construită** (v0.3.0): multiplayer LAN cu gazdă autoritară, predicție, descoperire automată, plus server dedicat. Netestată încă între telefoane reale.
 - **Modurile Duel și Siege** (din §5, planificate pentru soft launch) sunt construite (v0.4.0), jucabile offline contra boților.
 - **Construit în avans, gratuit:**
+  - din Faza 2, la cererea proprietarului, înainte de jocul online (v0.5.0):
+    - kitul de interfață (rame, butoane, font mare, logo);
+    - meniul cu alegerea modului și HUD-ul nou;
+    - fundalul cu soare, nori care se mișcă, munți și pădure;
+    - decorațiunile de pe sol;
   - din Faza 2: efecte sonore și muzică prin cod;
   - din Faza 4: progresia offline (nivel, titluri, misiuni zilnice) și sfaturile pentru primele meciuri.
 - **Faza 0, actualizare:**
