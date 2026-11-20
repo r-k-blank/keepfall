@@ -107,10 +107,12 @@ func consume(events: Array[Dictionary]) -> void:
 			"hurt":
 				var victim: KFPlayerSim = session.player_by_id(int(e["id"]))
 				effects.burst(e["pos"], [Color.WHITE, KFTeams.COLORS[victim.team]], 6 + int(e["amount"]) * 2, 70.0, 2.0)
+				effects.spark(e["pos"], 3.0 + int(e["amount"]))
 				if int(e["id"]) == focus_id:
 					camera.add_shake(1.5 + int(e["amount"]) * 0.5)
 			"blocked":
 				effects.burst(e["pos"], BLOCK_SPARK, 7, 80.0, 1.0)
+				effects.spark(e["pos"], 4.0)
 			"killed":
 				var dead: KFPlayerSim = session.player_by_id(int(e["victim"]))
 				effects.burst(e["pos"], [KFTeams.COLORS[dead.team], KFTeams.DARK[dead.team], Color8(250, 244, 230)], 24, 90.0, 4.0)
@@ -119,6 +121,7 @@ func consume(events: Array[Dictionary]) -> void:
 				var pos: Vector2 = e["pos"]
 				effects.burst(pos, FIRE, 30, 140.0, 6.0)
 				effects.burst(pos, SMOKE, 18, 60.0, 8.0)
+				effects.puff(pos, 10, 14.0)
 				props.flash(pos, float(e["radius"]))
 				camera.add_shake(5.0 if pos.distance_to(focus_player().pos) < 160.0 else 2.0)
 			"arrow_stuck":
@@ -213,6 +216,8 @@ func _shatter(chunk: KFFallingChunk) -> void:
 	for e: Vector3i in chunk.cells:
 		var center: Vector2 = chunk.pos + Vector2(e.x * t + t * 0.5, e.y * t + t * 0.5)
 		effects.burst(center, KFBlocks.debris_colors(e.z), per_cell, 80.0, 4.0)
+	var r: Rect2 = chunk.world_rect()
+	effects.puff(Vector2(r.get_center().x, r.end.y), clampi(chunk.cells.size(), 4, 16), r.size.x * 0.5 + 4.0)
 	camera.add_shake(clampf(1.0 + chunk.cells.size() / 5.0, 1.0, 5.0))
 
 

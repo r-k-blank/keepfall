@@ -140,6 +140,21 @@ def font_strip() -> Image.Image:
     return img
 
 
+def font_outline_strip() -> Image.Image:
+    """Each glyph's 1 px outline baked into a 5x7 cell (glyph at 1,1), so text
+    needs one outline draw per glyph instead of four."""
+    img = Image.new("RGBA", (len(GLYPHS) * 5, 7), (0, 0, 0, 0))
+    px = img.load()
+    for i, ch in enumerate(GLYPHS):
+        for y, row in enumerate(FONT[ch]):
+            for x, bit in enumerate(row):
+                if bit != "1":
+                    continue
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    px[i * 5 + 1 + x + dx, 1 + y + dy] = (255, 255, 255, 255)
+    return img
+
+
 def ring(radius: int, ring_color, fill_color, fill_alpha: int, ring_alpha: int = 235) -> Image.Image:
     size = radius * 2 + 3
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
@@ -237,6 +252,7 @@ def app_icon() -> Image.Image:
 def build() -> list[str]:
     items = {
         "font.png": font_strip(),
+        "font_outline.png": font_outline_strip(),
         "btn_action.png": ring(20, P["y0"], (60, 40, 44), 150),
         "btn_small.png": ring(14, P["m1"], (36, 30, 44), 140),
         "joy_base.png": ring(24, P["m1"], (30, 26, 40), 70, 150),

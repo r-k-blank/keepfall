@@ -223,8 +223,38 @@ func _sync_bow(p: KFPlayerSim) -> void:
 	bow.position = pivot
 
 
+## A short smear arc right after a blow lands: makes every swing readable.
+func _draw_trail() -> void:
+	var p: KFPlayerSim = _player
+	if p.attack == KFCombat.Attack.NONE:
+		return
+	var spec: Dictionary = KFCombat.SPECS[p.attack]
+	var since_hit: float = p.attack_t - float(spec["hit"])
+	if since_hit < -0.03 or since_hit > 0.12:
+		return
+	var a: float = clampf(1.0 - since_hit / 0.12, 0.0, 1.0)
+	var shoulder: Vector2 = Vector2(0, -12)
+	var reach: float = float(spec["reach"])
+	var f: float = float(p.facing)
+	match p.attack:
+		KFCombat.Attack.SPIN:
+			draw_arc(shoulder, reach - 2.0, 0.0, TAU, 24, Color(1, 1, 1, 0.55 * a), 2.0)
+		KFCombat.Attack.STAB, KFCombat.Attack.PICK:
+			draw_line(shoulder + Vector2(f * 4.0, 0), shoulder + Vector2(f * reach, 0), Color(1, 1, 1, 0.6 * a), 1.0)
+		_:
+			var heavy: bool = p.attack == KFCombat.Attack.POWER
+			var color: Color = Color(1.0, 0.92, 0.6, 0.75 * a) if heavy else Color(1, 1, 1, 0.65 * a)
+			var start: float = -1.1 if f > 0.0 else PI + 1.1
+			var end: float = 0.9 if f > 0.0 else PI - 0.9
+			draw_arc(shoulder, reach - 3.0, start, end, 12, color, 3.0 if heavy else 2.0)
+			draw_arc(shoulder, reach - 6.0, start, end, 12, Color(color, color.a * 0.4), 1.0)
+
+
 func _draw() -> void:
-	if _player == null or not _player.alive or _health_timer <= 0.0 or _player.max_health <= 0:
+	if _player == null or not _player.alive:
+		return
+	_draw_trail()
+	if _health_timer <= 0.0 or _player.max_health <= 0:
 		return
 	var w: float = 12.0
 	var y: float = -_anchor.y + 2.0

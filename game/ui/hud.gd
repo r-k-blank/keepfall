@@ -97,6 +97,7 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	if player == null:
 		return
+	_draw_danger()
 	_draw_health()
 	if player.cls == KFClasses.BUILDER or session == null or session.mode == null:
 		_draw_resources()
@@ -130,6 +131,27 @@ func _draw() -> void:
 	if show_fps:
 		var fps: String = "%d FPS" % Engine.get_frames_per_second()
 		KFPixelText.draw(self, fps, Vector2(size.x - KFPixelText.width(fps) - 5, size.y - 9), Color(0.75, 0.9, 0.75))
+
+
+## Red edges when the player is hit, a slow pulse when nearly dead.
+func _draw_danger() -> void:
+	if not player.alive:
+		return
+	var a: float = 0.0
+	if player.hurt_flash > 0.0:
+		a = player.hurt_flash * 2.5
+	if player.health <= maxi(2, player.max_health / 4):
+		a = maxf(a, 0.18 + 0.12 * sin(Time.get_ticks_msec() / 160.0))
+	if a <= 0.01:
+		return
+	var c: Color = Color(0.85, 0.08, 0.1, clampf(a, 0.0, 0.6))
+	for i: int in 4:
+		var w: float = 6.0 - i * 1.5
+		var cc: Color = Color(c, c.a * (1.0 - i * 0.25))
+		draw_rect(Rect2(0, 0, size.x, w), cc)
+		draw_rect(Rect2(0, size.y - w, size.x, w), cc)
+		draw_rect(Rect2(0, 0, w, size.y), cc)
+		draw_rect(Rect2(size.x - w, 0, w, size.y), cc)
 
 
 func _draw_health() -> void:
