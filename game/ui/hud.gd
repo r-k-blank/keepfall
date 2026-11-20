@@ -14,6 +14,7 @@ var player: KFPlayerSim
 var session: KFSession
 var show_fps: bool = true
 var show_special: bool = false
+var net_status: String = ""
 var _tex: Dictionary = {}
 var _keys: PackedStringArray = ["wood", "stone", "gold"]
 var _feed: Array[Dictionary] = []
@@ -99,6 +100,8 @@ func _draw() -> void:
 		draw_texture(tex, at, Color.WHITE if ready else Color(0.45, 0.45, 0.5))
 		var label: String = "E " + (KFClasses.SPECIAL_NAMES[player.cls] if ready else "%d" % ceili(player.special_cd))
 		KFPixelText.draw(self, label, at + Vector2(tex.get_width() + 3, 3), TEXT if ready else DIM)
+	if net_status != "":
+		KFPixelText.draw(self, net_status, Vector2(5, size.y - 9), Color(0.7, 0.9, 1.0))
 	if show_fps:
 		var fps: String = "%d FPS" % Engine.get_frames_per_second()
 		KFPixelText.draw(self, fps, Vector2(size.x - KFPixelText.width(fps) - 5, size.y - 9), Color(0.75, 0.9, 0.75))

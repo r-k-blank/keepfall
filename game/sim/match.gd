@@ -12,6 +12,8 @@ var session: KFSession
 var bots: Dictionary = {}          ## player id -> KFBot
 var human_id: int = -1
 var config: Dictionary = {}
+## Optional source of intents for remote players (LAN host): func(id) -> KFIntent or null.
+var external_intents: Callable = Callable()
 
 
 func setup(cfg: Dictionary) -> void:
@@ -58,10 +60,11 @@ func step(dt: float, human_intent: KFIntent = null) -> void:
 		if bots.has(p.id):
 			var bot: KFBot = bots[p.id]
 			intents.append(bot.think(dt))
-		elif human_intent != null:
+		elif p.id == human_id and human_intent != null:
 			intents.append(human_intent)
 		else:
-			intents.append(KFIntent.new())
+			var remote: KFIntent = external_intents.call(p.id) if external_intents.is_valid() else null
+			intents.append(remote if remote != null else KFIntent.new())
 	session.step(dt, intents)
 
 

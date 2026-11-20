@@ -14,7 +14,7 @@ extends Node
 ##   --demo=collapse|dig|build   scripted sandbox inputs for captures
 ##   --teleport=X,Y         sandbox: start at cell X,Y
 
-enum State { MENU, MATCH, SANDBOX }
+enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
 const VERSION: String = "0.2.0"
@@ -28,6 +28,8 @@ var world_view: KFWorldView
 var ui: KFUIRoot
 var input: KFInputRouter
 var audio: KFAudio
+var host: KFNetHost
+var client: KFNetClient
 var paused: bool = false
 var focus_id: int = 0
 var pending_class: int = -1
@@ -62,7 +64,10 @@ func _ready() -> void:
 	if _args.has("demo") or _args.has("sandbox"):
 		_start_sandbox()
 	elif _args.has("match"):
-		_start_match(ui.overlay.chosen_class)
+		_start_match(ui.overlay.chosen_class, _args.has("host"))
+	elif _args.has("join"):
+		_start_attract()
+		_join_lan(String(_args["join"]) if _args["join"] is String else "")
 	else:
 		_start_attract()
 		if not _args.has("spectate"):
@@ -71,6 +76,8 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ flow
 func _start_attract() -> void:
+	_stop_network()
+	ui.hud.net_status = ""
 	_attract_count += 1
 	game = KFMatch.new()
 	game.setup({"seed": String(_args.get("seed", "ARENA-%d" % _attract_count)), "team_size": 3, "human_class": -1,
@@ -82,7 +89,8 @@ func _start_attract() -> void:
 	_build_view()
 
 
-func _start_match(cls: int) -> void:
+func _start_match(cls: int, lan_host: bool = false) -> void:
+	_stop_network()
 	game = KFMatch.new()
 	game.setup({"seed": String(_args.get("seed", "MATCH-%d" % (Time.get_ticks_msec() % 100000))), "team_size": 3,
 		"human_class": cls, "difficulty": ui.overlay.difficulty,
@@ -91,6 +99,20 @@ func _start_match(cls: int) -> void:
 	session = game.session
 	focus_id = game.human_id
 	state = State.MATCH
+	if lan_host:
+		host = KFNetHost.new()
+		add_child(host)
+		var settings: Dictionary = {"build_time": game.session.mode.build_time, "war_time": game.session.mode.war_time}
+		if host.start(game, settings) == OK:
+			game.external_intents = host.intent_for
+			var addresses: PackedStringArray = KFNetHost.local_addresses()
+			ui.hud.net_status = "LAN HOST " + (addresses[0] if not addresses.is_empty() else "")
+		else:
+			host.queue_free()
+			host = null
+			ui.hud.net_status = "LAN HOST FAILED"
+	else:
+		ui.hud.net_status = ""
 	paused = false
 	pending_class = -1
 	_end_timer = 0.0
@@ -101,6 +123,7 @@ func _start_match(cls: int) -> void:
 
 
 func _start_sandbox() -> void:
+	_stop_network()
 	game = null
 	session = KFSession.new()
 	session.setup(String(_args.get("seed", DEFAULT_SEED)))
@@ -115,6 +138,53 @@ func _start_sandbox() -> void:
 	ui.overlay.show_screen(KFOverlay.Screen.NONE)
 	input.reset()
 	_build_view()
+
+
+func _join_lan(address: String) -> void:
+	_stop_network()
+	client = KFNetClient.new()
+	add_child(client)
+	client.joined.connect(_on_joined)
+	client.failed.connect(_on_net_failed)
+	ui.overlay.status = "SEARCHING FOR A GAME ON THIS NETWORK..."
+	if address == "":
+		client.search("FRIEND")
+	else:
+		client.connect_to(address, "FRIEND")
+
+
+func _on_joined(replica: KFSession, player_id: int) -> void:
+	game = null
+	session = replica
+	focus_id = player_id
+	state = State.CLIENT
+	paused = false
+	ui.overlay.status = ""
+	ui.overlay.in_match = true
+	ui.overlay.show_screen(KFOverlay.Screen.NONE)
+	ui.hud.net_status = "LAN"
+	input.reset()
+	_build_view()
+
+
+func _on_net_failed(reason: String) -> void:
+	var was_playing: bool = state == State.CLIENT
+	_stop_network()
+	if was_playing:
+		_start_attract()
+		ui.overlay.show_screen(KFOverlay.Screen.MENU)
+	ui.overlay.status = reason
+
+
+func _stop_network() -> void:
+	if host != null:
+		host.stop()
+		host.queue_free()
+		host = null
+	if client != null:
+		client.stop()
+		client.queue_free()
+		client = null
 
 
 func _build_view() -> void:
@@ -132,8 +202,17 @@ func _on_overlay(id: String) -> void:
 		"sound":
 			audio.set_sound(not audio.sound_on)
 			ui.overlay.sound_on = audio.sound_on
-		"play", "again":
+		"play":
 			_start_match(ui.overlay.chosen_class)
+		"again":
+			if state == State.CLIENT:
+				_on_overlay("menu")
+			else:
+				_start_match(ui.overlay.chosen_class, host != null)
+		"host":
+			_start_match(ui.overlay.chosen_class, true)
+		"join":
+			_join_lan(String(_args.get("join", "")) if _args.get("join", true) is String else "")
 		"sandbox":
 			_start_sandbox()
 		"pause":
@@ -151,7 +230,7 @@ func _on_overlay(id: String) -> void:
 			_start_attract()
 			ui.overlay.show_screen(KFOverlay.Screen.MENU)
 		_:
-			if id.begins_with("class_") and state == State.MATCH:
+			if id.begins_with("class_") and (state == State.MATCH or state == State.CLIENT):
 				pending_class = int(id.trim_prefix("class_"))
 
 
@@ -178,7 +257,20 @@ func _physics_process(delta: float) -> void:
 			game.step(delta, intent_m)
 		State.MENU:
 			game.step(delta)
+		State.CLIENT:
+			var me: KFPlayerSim = session.player_by_id(focus_id)
+			var intent_c: KFIntent = input.build_intent(me)
+			if pending_class >= 0:
+				intent_c.choose_class = pending_class
+				pending_class = -1
+			intent_c.respawn_request = pending_respawn
+			pending_respawn = false
+			client.step(delta, intent_c)
 	var events: Array[Dictionary] = session.take_events()
+	if state == State.CLIENT and client != null:
+		events.append_array(client.take_events())
+	if host != null:
+		host.after_step(events)
 	world_view.consume(events)
 	ui.hud.consume(events)
 	var focus: KFPlayerSim = session.player_by_id(focus_id)
@@ -192,8 +284,8 @@ func _process(delta: float) -> void:
 	ui.sync(focus, session, state != State.MENU)
 	audio.update(focus)
 	audio.play_music(_music_for_state())
-	if state == State.MATCH:
-		var ended: bool = game.finished()
+	if state == State.MATCH or state == State.CLIENT:
+		var ended: bool = session.mode.phase == KFConquest.Phase.ENDED
 		if ended:
 			_end_timer += delta
 			if _end_timer > 2.0 and ui.overlay.screen != KFOverlay.Screen.RESULTS:
@@ -214,7 +306,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _music_for_state() -> String:
-	if state == State.MATCH and session.mode != null:
+	if (state == State.MATCH or state == State.CLIENT) and session.mode != null:
 		match session.mode.phase:
 			KFConquest.Phase.WAR:
 				return "music_battle"

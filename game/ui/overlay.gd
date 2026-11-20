@@ -26,6 +26,8 @@ var version: String = ""
 ## A match is running: show the pause button when no screen is open.
 var in_match: bool = false
 var sound_on: bool = true
+## One line under the title for network status and errors.
+var status: String = ""
 var _buttons: Dictionary = {}          # id -> Rect2
 var _labels: Dictionary = {}           # id -> String
 var _selected: Dictionary = {}         # id -> bool
@@ -107,10 +109,16 @@ func _layout() -> void:
 			if in_match:
 				_add("pause", Rect2(size.x - 15, 3, 12, 12), "II")
 		Screen.MENU:
-			_class_row(cx, 92.0)
-			_add("difficulty", Rect2(cx - 50, 150, 100, 16), "BOTS: " + String(KFBot.LEVELS[difficulty]["name"]))
-			_add("play", Rect2(cx - 50, 172, 100, 22), "PLAY CONQUEST", true)
-			_add("sandbox", Rect2(cx - 50, 200, 100, 14), "SANDBOX")
+			# Laid out from the bottom up so short screens (216 px at scale 5) fit.
+			var y: float = size.y - 26.0
+			_add("sandbox", Rect2(cx - 104, y, 64, 14), "SANDBOX")
+			_add("host", Rect2(cx - 34, y, 68, 14), "HOST LAN")
+			_add("join", Rect2(cx + 40, y, 64, 14), "JOIN LAN")
+			y -= 26.0
+			_add("play", Rect2(cx - 50, y, 100, 22), "PLAY CONQUEST", true)
+			y -= 20.0
+			_add("difficulty", Rect2(cx - 50, y, 100, 16), "BOTS: " + String(KFBot.LEVELS[difficulty]["name"]))
+			_class_row(cx, y - 52.0)
 			_add("sound", Rect2(size.x - 62, size.y - 18, 58, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
 		Screen.DEAD:
 			_class_row(cx, 100.0)
@@ -140,7 +148,10 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.08, 0.45))
 			_text_big("KEEPFALL", Vector2(size.x * 0.5, 22), 5, GOLD)
 			_text_center("BUILD. SIEGE. TOPPLE THEIR KEEP.", Vector2(size.x * 0.5, 54), TEXT)
-			_text_center("CHOOSE YOUR CLASS", Vector2(size.x * 0.5, 80), DIM)
+			if status != "":
+				_text_center(status, Vector2(size.x * 0.5, 64), GOLD)
+			if _buttons.has("class_0"):
+				_text_center("CHOOSE YOUR CLASS", Vector2(size.x * 0.5, (_buttons["class_0"] as Rect2).position.y - 11.0), DIM)
 			_text_center(version, Vector2(size.x * 0.5, size.y - 9), DIM)
 		Screen.DEAD:
 			_text_center("NEXT LIFE AS", Vector2(size.x * 0.5, 90), DIM)
