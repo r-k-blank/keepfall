@@ -9,6 +9,8 @@ var id: int = 0
 var pos: Vector2 = Vector2.ZERO          ## top-left corner in art pixels
 var vel_y: float = 0.0
 var cells: Array[Vector3i] = []          ## (dx, dy, block id) relative to pos
+var cause_id: int = -1                   ## player whose action dropped it (kill credit)
+var hit_ids: Array[int] = []             ## players already hurt by this chunk
 var _bottoms: Array[Vector3i] = []
 
 

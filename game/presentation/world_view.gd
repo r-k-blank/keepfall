@@ -26,7 +26,7 @@ func setup(source: KFSession) -> void:
 	for p: KFPlayerSim in session.players:
 		var view: KFCharacterView = KFCharacterView.new()
 		add_child(view)
-		view.setup(p.team)
+		view.setup(KFTeams.NAMES[p.team])
 		characters.append(view)
 	effects = KFEffects.new()
 	add_child(effects)

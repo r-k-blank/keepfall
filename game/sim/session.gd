@@ -1,58 +1,334 @@
 class_name KFSession
 extends RefCounted
-## One match worth of simulation: world, structure, players and falling chunks.
-## Presentation reads state and drains `events`; it never mutates the session.
+## One match worth of simulation: world, structure, players, projectiles and
+## falling chunks, plus an optional game mode (KFConquest). Presentation reads
+## state and drains `events`; it never mutates the session.
 
-enum Place { OK, INVALID, OCCUPIED, OUT_OF_REACH, BODY, NO_SUPPORT, NO_RESOURCES }
+enum Place { OK, INVALID, OCCUPIED, OUT_OF_REACH, BODY, NO_SUPPORT, NO_RESOURCES, ZONE }
 enum Dig { OK, EMPTY, UNBREAKABLE, OUT_OF_REACH, NOT_EXPOSED }
 
-const BUILD_REACH: float = 44.0
+const BUILD_REACH: float = 48.0
 const DIG_REACH: float = 36.0
 const DIG_INTERVAL: float = 0.24
 const SWING_TIME: float = 0.21
 const PLACE_INTERVAL: float = 0.14
 const QUEUE_INTERVAL: float = 0.05
+const BLUEPRINT_INTERVAL: float = 0.15
 const MAX_QUEUE: int = 48
 const PICK_DAMAGE: int = 1
+const SANDBOX_RESPAWN: float = 3.0
+const MAX_PROJECTILES: int = 60
 
 var world: KFWorldGrid
 var structure: KFStructure
+var mode: KFConquest = null
 var players: Array[KFPlayerSim] = []
 var chunks: Array[KFFallingChunk] = []
+var projectiles: Array[KFProjectile] = []
+var temp_blocks: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var spawn: Vector2 = Vector2.ZERO
 var seed_text: String = ""
 var tick: int = 0
 var _next_chunk_id: int = 1
+var _next_projectile_id: int = 1
+var _empty_intent: KFIntent = KFIntent.new()
 
 
+## Sandbox: the Phase 0 test map with one Builder.
 func setup(seed_value: String) -> void:
 	world = KFWorldGrid.new()
 	var meta: Dictionary = KFWorldGen.generate(world, seed_value)
 	seed_text = meta["seed"]
 	spawn = meta["spawn"]
+	_setup_structure()
+	var player: KFPlayerSim = add_player(0, KFClasses.BUILDER, "YOU", false)
+	player.pos = spawn
+	player.invuln = 0.0
+
+
+## Conquest: symmetric map, two teams and flags. Players are added by the caller
+## (see KFMatch) and spawned with spawn_all().
+func setup_conquest(seed_value: String, settings: Dictionary = {}) -> void:
+	world = KFWorldGrid.new()
+	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
+	seed_text = meta["seed"]
+	_setup_structure()
+	mode = KFConquest.new()
+	mode.setup(self, meta, settings)
+	spawn = mode.spawn_point(0)
+
+
+## A hand-made world (rule tests). No players are added.
+func setup_world(grid: KFWorldGrid, spawn_pos: Vector2) -> void:
+	world = grid
+	seed_text = "CUSTOM"
+	spawn = spawn_pos
+	_setup_structure()
+
+
+func _setup_structure() -> void:
 	structure = KFStructure.new()
 	for lost: Array in structure.setup(world):
-		_spawn_chunk(lost)
-	var player: KFPlayerSim = KFPlayerSim.new()
-	player.pos = spawn
-	players.append(player)
+		_spawn_chunk(lost, -1)
+
+
+func add_player(team: int, cls: int, player_name: String, bot: bool) -> KFPlayerSim:
+	var p: KFPlayerSim = KFPlayerSim.new()
+	p.id = players.size()
+	p.team = team
+	p.name = player_name
+	p.is_bot = bot
+	p.spawn_as(cls, spawn)
+	players.append(p)
+	return p
+
+
+func spawn_all() -> void:
+	for p: KFPlayerSim in players:
+		p.spawn_as(p.next_cls, respawn_point(p))
+		p.invuln = 0.0
+
+
+func player_by_id(pid: int) -> KFPlayerSim:
+	return players[pid] if pid >= 0 and pid < players.size() else null
+
+
+func respawn_point(p: KFPlayerSim) -> Vector2:
+	if mode != null:
+		var base: Vector2 = mode.spawn_point(p.team)
+		var lane: int = (p.id % 3) - 1
+		return base + Vector2(lane * 6.0, 0.0)
+	return spawn
 
 
 func step(dt: float, intents: Array[KFIntent]) -> void:
 	tick += 1
+	var frozen: bool = mode != null and mode.phase == KFConquest.Phase.ENDED
 	for i: int in players.size():
-		var intent: KFIntent = intents[i] if i < intents.size() else KFIntent.new()
-		var player: KFPlayerSim = players[i]
-		player.step_motion(intent, dt, world)
-		_step_tool(player, intent)
+		var p: KFPlayerSim = players[i]
+		var intent: KFIntent = intents[i] if i < intents.size() and not frozen else _empty_intent
+		if intent.choose_class >= 0 and intent.choose_class < KFClasses.COUNT:
+			_choose_class(p, intent.choose_class)
+		if not p.alive:
+			_step_dead(p, dt)
+			continue
+		p.step_motion(intent, dt, world)
+		if mode != null:
+			mode.constrain(p)
+		KFCombat.step_player(self, p, intent, dt)
+		if p.cls == KFClasses.BUILDER:
+			_step_tool(p, intent)
+			_step_blueprint(p)
+		if p.pending_fall_damage > 0:
+			var amount: int = p.pending_fall_damage
+			p.pending_fall_damage = 0
+			hit_player(p, amount, null, Vector2.ZERO, 0.0, false)
+	_step_projectiles(dt)
 	_step_chunks(dt)
+	_step_temp_blocks(dt)
+	if mode != null:
+		mode.step(dt)
 
 
 func take_events() -> Array[Dictionary]:
 	var out: Array[Dictionary] = events
 	events = []
 	return out
+
+
+# ------------------------------------------------------------------ life and damage
+## Applies damage from `attacker` (null for the world). Returns a KFCombat.Hit.
+func hit_player(target: KFPlayerSim, amount: int, attacker: KFPlayerSim, dir: Vector2, knock: float,
+		blockable: bool = true) -> int:
+	if not target.alive or target.invuln > 0.0:
+		return KFCombat.Hit.NONE
+	if attacker != null and attacker != target and attacker.team == target.team:
+		return KFCombat.Hit.NONE
+	if mode != null and not mode.combat_allowed():
+		return KFCombat.Hit.NONE
+	if blockable and target.shielding and dir.x != 0.0 and signf(dir.x) == -target.facing:
+		target.vel.x = dir.x * knock * 0.5
+		events.append({"type": "blocked", "id": target.id, "pos": target.chest() + Vector2(target.facing * 4.0, 0.0)})
+		return KFCombat.Hit.BLOCKED
+	target.health -= amount
+	target.hurt_flash = 0.2
+	target.charging = false
+	target.charge = 0.0
+	target.attack = KFCombat.Attack.NONE
+	if knock > 0.0:
+		target.vel = Vector2(dir.x * knock, minf(target.vel.y, -knock * 0.45 + dir.y * knock * 0.5))
+		target.grounded = false
+		target.stun = maxf(target.stun, 0.12 + knock / 1500.0)
+	events.append({"type": "hurt", "id": target.id, "amount": amount, "pos": target.chest(),
+		"attacker": attacker.id if attacker != null else -1})
+	if target.health <= 0:
+		kill(target, attacker)
+	return KFCombat.Hit.HIT
+
+
+func kill(target: KFPlayerSim, killer: KFPlayerSim) -> void:
+	target.alive = false
+	target.health = 0
+	target.deaths += 1
+	target.respawn_timer = mode.respawn_time() if mode != null else SANDBOX_RESPAWN
+	target.shielding = false
+	target.charging = false
+	target.attack = KFCombat.Attack.NONE
+	target.rush_timer = 0.0
+	target.place_queue.clear()
+	target.blueprint_job.clear()
+	target.aim_active = false
+	if mode != null and target.carrying >= 0:
+		mode.drop_flag(target)
+	if killer != null and killer != target:
+		killer.kills += 1
+	events.append({"type": "killed", "victim": target.id, "killer": killer.id if killer != null and killer != target else -1,
+		"pos": target.chest()})
+
+
+func _step_dead(p: KFPlayerSim, dt: float) -> void:
+	p.respawn_timer -= dt
+	if p.respawn_timer <= 0.0:
+		p.spawn_as(p.next_cls, respawn_point(p))
+		events.append({"type": "respawned", "id": p.id})
+
+
+func _choose_class(p: KFPlayerSim, cls: int) -> void:
+	p.next_cls = cls
+	if p.alive and cls != p.cls and (mode == null or mode.in_base(p)):
+		var keep: Vector2 = p.pos
+		p.spawn_as(cls, keep)
+		p.invuln = 0.0
+		events.append({"type": "class_changed", "id": p.id})
+
+
+func damage_block(cell: Vector2i, amount: int, by: KFPlayerSim) -> void:
+	var block: int = world.get_block(cell.x, cell.y)
+	if not KFBlocks.is_breakable(block) or not world.in_bounds(cell.x, cell.y):
+		return
+	events.append({"type": "dig_hit", "cell": cell, "block": block})
+	if world.add_damage(cell.x, cell.y, amount):
+		remove_block(cell, by)
+
+
+# ------------------------------------------------------------------ projectiles
+func spawn_projectile(kind: int, owner: KFPlayerSim, at: Vector2, velocity: Vector2, damage: int) -> KFProjectile:
+	var proj: KFProjectile = KFProjectile.new()
+	proj.id = _next_projectile_id
+	_next_projectile_id += 1
+	proj.kind = kind
+	proj.owner_id = owner.id
+	proj.team = owner.team
+	proj.pos = at
+	proj.vel = velocity
+	proj.damage = damage
+	proj.angle = velocity.angle()
+	if projectiles.size() >= MAX_PROJECTILES:
+		projectiles.pop_front()
+	projectiles.append(proj)
+	events.append({"type": "projectile", "kind": kind, "id": proj.id, "owner": owner.id})
+	return proj
+
+
+func _step_projectiles(dt: float) -> void:
+	var remaining: Array[KFProjectile] = []
+	for proj: KFProjectile in projectiles:
+		var before: Vector2 = proj.pos
+		var hit_block: bool = proj.step(dt, world)
+		if proj.kind == KFProjectile.Kind.BOMB:
+			if proj.fuse <= 0.0:
+				KFCombat.explode(self, proj)
+				proj.alive = false
+		else:
+			if proj.kind == KFProjectile.Kind.ARROW and (not proj.stuck or hit_block):
+				_arrow_vs_players(proj, before)
+			if proj.alive and hit_block:
+				if proj.kind == KFProjectile.Kind.ROPE_ARROW:
+					spawn_rope(KFWorldGrid.cell_at(proj.pos))
+					proj.alive = false
+				else:
+					events.append({"type": "arrow_stuck", "pos": proj.pos, "cell": proj.stuck_cell})
+			if proj.life <= 0.0:
+				proj.alive = false
+		if mode != null and proj.alive and mode.blocks_projectile(proj.pos):
+			proj.alive = false
+		if proj.pos.y > world.height * KFBlocks.TILE + 16 or proj.pos.x < -16 or proj.pos.x > world.width * KFBlocks.TILE + 16:
+			proj.alive = false
+		if proj.alive:
+			remaining.append(proj)
+	projectiles = remaining
+
+
+func _arrow_vs_players(proj: KFProjectile, from: Vector2) -> void:
+	var dist: float = from.distance_to(proj.pos)
+	var samples: int = maxi(1, ceili(dist / 2.0))
+	for k: int in range(1, samples + 1):
+		var point: Vector2 = from.lerp(proj.pos, float(k) / samples)
+		for o: KFPlayerSim in players:
+			if not o.alive or o.team == proj.team:
+				continue
+			if o.rect().grow(1.0).has_point(point):
+				var dir: Vector2 = proj.vel.normalized() if proj.vel.length() > 1.0 else Vector2(signf(o.pos.x - from.x), 0.0)
+				hit_player(o, proj.damage, player_by_id(proj.owner_id), dir, KFCombat.ARROW_KNOCK)
+				proj.alive = false
+				return
+
+
+# ------------------------------------------------------------------ temporary blocks
+func spawn_rope(start: Vector2i) -> int:
+	var placed: int = 0
+	var cell: Vector2i = start
+	for i: int in KFCombat.ROPE_LENGTH:
+		if world.get_block(cell.x, cell.y) != KFBlocks.AIR or not world.in_bounds(cell.x, cell.y):
+			break
+		_place_temp(cell, KFBlocks.ROPE, KFCombat.ROPE_LIFE)
+		placed += 1
+		cell.y += 1
+	if placed > 0:
+		events.append({"type": "rope", "cell": start, "length": placed})
+	return placed
+
+
+func spawn_scaffold(p: KFPlayerSim) -> bool:
+	var row: int = floori(p.pos.y / KFBlocks.TILE)
+	var x: int = floori(p.pos.x / KFBlocks.TILE) + p.facing
+	var placed: int = 0
+	for i: int in KFCombat.SCAFFOLD_LENGTH:
+		var cell: Vector2i = Vector2i(x + i * p.facing, row)
+		if world.get_block(cell.x, cell.y) != KFBlocks.AIR or not world.in_bounds(cell.x, cell.y):
+			if placed > 0 or KFBlocks.is_solid(world.get_block(cell.x, cell.y)):
+				break
+			continue
+		if mode != null and not mode.can_build(cell, p.team):
+			break
+		_place_temp(cell, KFBlocks.SCAFFOLD, KFCombat.SCAFFOLD_LIFE)
+		placed += 1
+	if placed > 0:
+		events.append({"type": "scaffold", "id": p.id})
+	return placed > 0
+
+
+func _place_temp(cell: Vector2i, block: int, life: float) -> void:
+	world.set_block(cell.x, cell.y, block)
+	temp_blocks.append({"cell": cell, "block": block, "t": life})
+	events.append({"type": "placed", "cell": cell, "block": block})
+
+
+func _step_temp_blocks(dt: float) -> void:
+	if temp_blocks.is_empty():
+		return
+	var remaining: Array[Dictionary] = []
+	for entry: Dictionary in temp_blocks:
+		entry["t"] = float(entry["t"]) - dt
+		var cell: Vector2i = entry["cell"]
+		if world.get_block(cell.x, cell.y) != int(entry["block"]):
+			continue
+		if float(entry["t"]) <= 0.0:
+			remove_block(cell, null)
+		else:
+			remaining.append(entry)
+	temp_blocks = remaining
 
 
 # ------------------------------------------------------------------ rules
@@ -63,10 +339,12 @@ func can_place(player: KFPlayerSim, cell: Vector2i, block: int) -> int:
 		return Place.OCCUPIED
 	if KFWorldGrid.cell_center(cell).distance_to(player.chest()) > BUILD_REACH:
 		return Place.OUT_OF_REACH
+	if mode != null and not mode.can_build(cell, player.team):
+		return Place.ZONE
 	if KFBlocks.is_solid(block):
 		var cell_rect: Rect2 = Rect2(cell.x * KFBlocks.TILE, cell.y * KFBlocks.TILE, KFBlocks.TILE, KFBlocks.TILE)
 		for other: KFPlayerSim in players:
-			if other.rect().intersects(cell_rect):
+			if other.alive and other.rect().intersects(cell_rect):
 				return Place.BODY
 		for chunk: KFFallingChunk in chunks:
 			if chunk.world_rect().intersects(cell_rect):
@@ -97,8 +375,9 @@ func place_block(player: KFPlayerSim, cell: Vector2i, block: int) -> bool:
 	player.pay(KFBlocks.cost(block))
 	world.set_block(cell.x, cell.y, block)
 	for lost: Array in structure.on_placed(cell):
-		_spawn_chunk(lost)
+		_spawn_chunk(lost, player.id)
 	player.action_serial += 1
+	player.blocks_placed += 1
 	events.append({"type": "placed", "cell": cell, "block": block})
 	return true
 
@@ -115,7 +394,76 @@ func remove_block(cell: Vector2i, by: KFPlayerSim = null) -> void:
 	if block == KFBlocks.TRUNK:
 		_fell_tree(cell, by)
 	for lost: Array in structure.on_removed(cell):
-		_spawn_chunk(lost)
+		_spawn_chunk(lost, by.id if by != null else -1)
+
+
+# ------------------------------------------------------------------ blueprints
+## Bottom-left origin for a blueprint centred on `cell`, dropped onto the ground below.
+func blueprint_origin(index: int, cell: Vector2i) -> Vector2i:
+	var dims: Vector2i = KFBlueprints.size(index)
+	var x0: int = cell.x - dims.x / 2
+	var y: int = cell.y
+	for i: int in 12:
+		var supported: bool = false
+		for c: int in dims.x:
+			if KFBlocks.is_solid(world.get_block(x0 + c, y + 1)):
+				supported = true
+				break
+		if supported:
+			break
+		y += 1
+	return Vector2i(x0, y)
+
+
+## Whether the blueprint can start at `origin`: every cell free (or already
+## built as planned), inside the map and not in a protected zone.
+func blueprint_fits(player: KFPlayerSim, index: int, origin: Vector2i) -> bool:
+	var supported: bool = false
+	for e: Vector3i in KFBlueprints.cells(index, origin, player.team, player.team == 1):
+		var here: int = world.get_block(e.x, e.y)
+		if not world.in_bounds(e.x, e.y) or (here != KFBlocks.AIR and here != e.z):
+			return false
+		if mode != null and not mode.can_build(Vector2i(e.x, e.y), player.team):
+			return false
+		if e.y == origin.y and KFBlocks.is_solid(world.get_block(e.x, e.y + 1)):
+			supported = true
+	return supported
+
+
+func start_blueprint(player: KFPlayerSim, index: int, origin: Vector2i) -> bool:
+	if player.cls != KFClasses.BUILDER or index < 0 or index >= KFBlueprints.COUNT:
+		return false
+	if not blueprint_fits(player, index, origin):
+		return false
+	player.blueprint_job = KFBlueprints.cells(index, origin, player.team, player.team == 1)
+	events.append({"type": "blueprint", "id": player.id, "index": index, "origin": origin})
+	return true
+
+
+func _step_blueprint(p: KFPlayerSim) -> void:
+	if p.blueprint_job.is_empty() or p.tool_timer > 0.0:
+		return
+	var i: int = 0
+	while i < p.blueprint_job.size():
+		var e: Vector3i = p.blueprint_job[i]
+		var cell: Vector2i = Vector2i(e.x, e.y)
+		var here: int = world.get_block(cell.x, cell.y)
+		if here != KFBlocks.AIR:
+			p.blueprint_job.remove_at(i)
+			continue
+		var reason: int = can_place(p, cell, e.z)
+		if reason == Place.OK:
+			place_block(p, cell, e.z)
+			p.blueprint_job.remove_at(i)
+			p.tool_timer = BLUEPRINT_INTERVAL
+			p.swing_timer = SWING_TIME * 0.6
+			return
+		if reason == Place.OUT_OF_REACH or reason == Place.NO_RESOURCES or reason == Place.BODY:
+			return
+		if reason == Place.NO_SUPPORT:
+			i += 1
+			continue
+		p.blueprint_job.remove_at(i)
 
 
 # ------------------------------------------------------------------ smart cursor
@@ -168,10 +516,27 @@ func smart_place_target(player: KFPlayerSim, block: int, aim: Vector2) -> Vector
 func _step_tool(player: KFPlayerSim, intent: KFIntent) -> void:
 	var item: int = player.current_item()
 	player.aim_active = false
-	if item == KFPlayerSim.TOOL_PICKAXE:
+	if KFItems.is_blueprint(item):
+		player.place_queue.clear()
+		var index: int = KFItems.blueprint_index(item)
+		var cell: Vector2i = intent.target_cell if intent.has_target else \
+				Vector2i(floori(player.pos.x / KFBlocks.TILE) + player.facing * 3, floori((player.pos.y - 0.001) / KFBlocks.TILE))
+		var origin: Vector2i = blueprint_origin(index, cell)
+		player.aim_active = intent.has_target or intent.use_held
+		player.aim_cell = origin
+		player.aim_valid = blueprint_fits(player, index, origin)
+		if intent.place_blueprint:
+			start_blueprint(player, index, blueprint_origin(index, intent.blueprint_cell))
+		elif intent.use_held and not intent.has_target and not player.prev_use_blueprint:
+			start_blueprint(player, index, origin)
+		player.prev_use_blueprint = intent.use_held
+		return
+	if item == KFItems.PICKAXE:
 		player.place_queue.clear()
 		var wants_aim: bool = intent.use_held or intent.has_target
 		if not wants_aim:
+			return
+		if intent.use_held and KFCombat.try_pick_attack(self, player):
 			return
 		var target: Vector2i = intent.target_cell if intent.has_target else smart_dig_target(player, intent.aim)
 		var check: int = can_dig(player, target)
@@ -186,10 +551,7 @@ func _step_tool(player: KFPlayerSim, intent: KFIntent) -> void:
 		var center_x: float = KFWorldGrid.cell_center(target).x
 		if absf(center_x - player.pos.x) > 2.0:
 			player.facing = 1 if center_x > player.pos.x else -1
-		var block: int = world.get_block(target.x, target.y)
-		events.append({"type": "dig_hit", "cell": target, "block": block})
-		if world.add_damage(target.x, target.y, PICK_DAMAGE):
-			remove_block(target, player)
+		damage_block(target, PICK_DAMAGE, player)
 		return
 
 	for cell: Vector2i in intent.line_cells:
@@ -234,7 +596,7 @@ func _fell_tree(cut: Vector2i, by: KFPlayerSim) -> void:
 				events.append({"type": "broken", "cell": Vector2i(xx, yy), "block": KFBlocks.LEAVES})
 
 
-func _spawn_chunk(cells: Array) -> void:
+func _spawn_chunk(cells: Array, cause: int) -> void:
 	if cells.is_empty():
 		return
 	var min_cell: Vector2i = cells[0]
@@ -247,6 +609,7 @@ func _spawn_chunk(cells: Array) -> void:
 		structure.clear(c)
 	var chunk: KFFallingChunk = KFFallingChunk.new()
 	chunk.id = _next_chunk_id
+	chunk.cause_id = cause
 	_next_chunk_id += 1
 	chunk.setup(min_cell, entries)
 	chunks.append(chunk)
@@ -260,4 +623,18 @@ func _step_chunks(dt: float) -> void:
 			events.append({"type": "chunk_shattered", "chunk": chunk})
 		else:
 			remaining.append(chunk)
+		if chunk.vel_y > 80.0:
+			_chunk_vs_players(chunk)
 	chunks = remaining
+
+
+func _chunk_vs_players(chunk: KFFallingChunk) -> void:
+	var r: Rect2 = chunk.world_rect()
+	var cause: KFPlayerSim = player_by_id(chunk.cause_id)
+	for o: KFPlayerSim in players:
+		if not o.alive or chunk.hit_ids.has(o.id) or not r.intersects(o.rect()):
+			continue
+		chunk.hit_ids.append(o.id)
+		var amount: int = clampi(1 + chunk.cells.size() / 3, 1, 8)
+		var credit: KFPlayerSim = cause if cause != null and cause.team != o.team else null
+		hit_player(o, amount, credit, Vector2(signf(o.pos.x - r.get_center().x), 0.0), 80.0, false)

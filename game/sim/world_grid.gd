@@ -82,6 +82,18 @@ func add_damage(x: int, y: int, amount: int) -> bool:
 	return damage[i] >= hp
 
 
+## Removes damage from a block. Returns true if anything was repaired.
+func repair(x: int, y: int, amount: int) -> bool:
+	if not in_bounds(x, y):
+		return false
+	var i: int = y * width + x
+	if damage[i] == 0:
+		return false
+	damage[i] = maxi(0, damage[i] - amount)
+	_dirty[Vector2i(x, y)] = true
+	return true
+
+
 func is_solid(x: int, y: int) -> bool:
 	return KFBlocks.SOLID[get_block(x, y)]
 

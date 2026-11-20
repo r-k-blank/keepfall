@@ -1,0 +1,69 @@
+class_name KFMatch
+extends RefCounted
+## A Conquest match: a session plus the bots that fill the teams. The same
+## object runs the offline game, the rule tests and the simulation lab.
+##
+## Config keys: seed (String), team_size (int, 3), human_class (int, -1 for an
+## all-bot match), difficulty (0..2), build_time, war_time (seconds).
+
+const ROLES: Array[int] = [KFClasses.KNIGHT, KFClasses.ARCHER, KFClasses.BUILDER, KFClasses.KNIGHT]
+
+var session: KFSession
+var bots: Dictionary = {}          ## player id -> KFBot
+var human_id: int = -1
+var config: Dictionary = {}
+
+
+func setup(cfg: Dictionary) -> void:
+	config = cfg
+	session = KFSession.new()
+	session.setup_conquest(String(cfg.get("seed", "KEEPFALL")), {
+		"build_time": float(cfg.get("build_time", KFConquest.BUILD_TIME)),
+		"war_time": float(cfg.get("war_time", KFConquest.WAR_TIME)),
+	})
+	var team_size: int = clampi(int(cfg.get("team_size", 3)), 1, ROLES.size())
+	var human_class: int = int(cfg.get("human_class", -1))
+	var difficulty: int = int(cfg.get("difficulty", 1))
+	var name_i: int = KFWorldGen.stable_hash(session.seed_text) % KFBot.NAMES.size()
+	for team: int in 2:
+		var classes: Array[int] = []
+		for i: int in team_size:
+			classes.append(ROLES[i])
+		if team == 0 and human_class >= 0:
+			var at: int = classes.find(human_class)
+			classes.remove_at(at if at >= 0 else classes.size() - 1)
+			var human: KFPlayerSim = session.add_player(0, human_class, "YOU", false)
+			human_id = human.id
+		var archers: int = 0
+		for cls: int in classes:
+			var bot_player: KFPlayerSim = session.add_player(team, cls, KFBot.NAMES[name_i % KFBot.NAMES.size()], true)
+			name_i += 1
+			var bot: KFBot = KFBot.new()
+			var role: int = KFBot.Role.ATTACK
+			if cls == KFClasses.ARCHER:
+				role = KFBot.Role.DEFEND if archers % 2 == 0 else KFBot.Role.ATTACK
+				archers += 1
+			bots[bot_player.id] = bot
+			bot.setup(session, bot_player, difficulty, role)
+	session.spawn_all()
+
+
+func human() -> KFPlayerSim:
+	return session.player_by_id(human_id)
+
+
+func step(dt: float, human_intent: KFIntent = null) -> void:
+	var intents: Array[KFIntent] = []
+	for p: KFPlayerSim in session.players:
+		if bots.has(p.id):
+			var bot: KFBot = bots[p.id]
+			intents.append(bot.think(dt))
+		elif human_intent != null:
+			intents.append(human_intent)
+		else:
+			intents.append(KFIntent.new())
+	session.step(dt, intents)
+
+
+func finished() -> bool:
+	return session.mode.phase == KFConquest.Phase.ENDED
