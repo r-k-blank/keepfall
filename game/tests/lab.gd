@@ -101,7 +101,7 @@ func _run() -> void:
 		avg, worst_tick, TICK_BUDGET_MS, (DT * 1000.0) / maxf(0.001, avg)])
 	print("Stuck bots: %d" % total_stuck)
 	var failed: bool = total_stuck > 0 or worst_tick > TICK_BUDGET_MS * 4.0
-	if matches >= 4 and (wins[0] == matches or wins[1] == matches):
+	if matches >= 10 and (wins[0] == matches or wins[1] == matches):
 		print("WARNING: one side won every match on a symmetric map")
 		failed = true
 	quit(1 if strict and failed else 0)

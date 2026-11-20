@@ -1,0 +1,49 @@
+name: CI
+
+# Rule tests and a short simulation lab on every push and pull request.
+# Runs on GitHub's free minutes; the engine is downloaded and cached.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache Godot
+        id: cache-godot
+        uses: actions/cache@v4
+        with:
+          path: ~/godot
+          key: godot-${{ env.GODOT_VERSION }}-linux
+
+      - name: Download Godot
+        if: steps.cache-godot.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/godot
+          curl -sSL -o /tmp/godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d ~/godot
+          mv ~/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 ~/godot/godot
+          chmod +x ~/godot/godot
+
+      - name: Import project
+        run: timeout 300 ~/godot/godot --headless --path . --import || true
+
+      - name: Rule tests
+        run: ~/godot/godot --headless --path . --script res://game/tests/run_all.gd
+
+      - name: Simulation lab (stuck bots, tick cost)
+        run: ~/godot/godot --headless --path . --script res://game/tests/lab.gd -- --matches=4 --build=60 --war=180 --strict
