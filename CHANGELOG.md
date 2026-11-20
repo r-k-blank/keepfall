@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3 — Impact și clipuri (20.11.2026)
+
+- **Impactul luptei:**
+  - arcuri vizibile la fiecare lovitură de sabie, rotire și pumnal;
+  - scântei la lovituri și blocări, nori de praf la prăbușiri și explozii;
+  - margini roșii pe ecran când ești lovit și un puls când ai viață puțină.
+- **Textul se desenează de 2,5 ori mai ieftin** (contur pregătit în atlas), pentru FPS mai bun pe telefoanele slabe.
+- **Clipuri pentru prezentare:** cameră fixă pe un punct al hărții și zoom (`tools\make_clip.cmd`). Primul clip cu un asediu și o prăbușire de turn e în `builds/keepfall_clip.mp4`.
+
 ## 0.3.2 — Frostpeak și gamepad (20.11.2026)
 
 - **Al doilea bioam, Frostpeak:** zăpadă, pini cu brumă și cer rece. Seed-ul hărții alege între Greenvale și Frostpeak.

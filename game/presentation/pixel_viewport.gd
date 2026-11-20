@@ -8,6 +8,9 @@ signal scale_changed(pixel_scale: int)
 
 const TARGET_HEIGHT: float = 228.0
 
+## Art pixels of world height to aim for; trailers zoom in with a smaller value.
+var target_height: float = TARGET_HEIGHT
+
 var viewport: SubViewport
 var pixel_scale: int = 3
 
@@ -31,7 +34,7 @@ func _ready() -> void:
 
 func _refresh() -> void:
 	var screen: Vector2 = get_tree().root.get_visible_rect().size
-	pixel_scale = clampi(roundi(screen.y / TARGET_HEIGHT), 1, 8)
+	pixel_scale = clampi(roundi(screen.y / target_height), 1, 8)
 	stretch_shrink = pixel_scale
 	position = Vector2.ZERO
 	size = screen

@@ -17,7 +17,7 @@ extends Node
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.3.2"
+const VERSION: String = "0.3.3"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU
@@ -52,6 +52,8 @@ var _attract_count: int = 0
 func _ready() -> void:
 	_args = _parse_args()
 	pixel_view = KFPixelViewport.new()
+	if _args.has("view-height"):
+		pixel_view.target_height = float(_args["view-height"])
 	add_child(pixel_view)
 	var touch_enabled: bool = DisplayServer.is_touchscreen_available() or _args.has("touch-ui")
 	ui = KFUIRoot.new()
@@ -243,6 +245,10 @@ func _build_view() -> void:
 	world_view = KFWorldView.new()
 	pixel_view.viewport.add_child(world_view)
 	world_view.setup(session, focus_id)
+	if _args.has("watch"):
+		var ground: int = session.mode.ground if session.mode != null else 30
+		world_view.fixed_focus = Vector2(int(_args["watch"]) * KFBlocks.TILE, ground * KFBlocks.TILE - 8.0)
+		world_view.camera.snap_to(world_view.fixed_focus)
 	world_view.effects.max_particles = 140 if low_quality else KFEffects.MAX_PARTICLES
 	ui.touch.cancel_all()
 

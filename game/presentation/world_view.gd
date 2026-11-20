@@ -21,6 +21,8 @@ var props: KFPropsView
 var characters: Array[KFCharacterView] = []
 ## Player the camera follows (the human, or a bot when spectating).
 var focus_id: int = 0
+## When set (x >= 0), the camera holds this world point instead (trailer shots).
+var fixed_focus: Vector2 = Vector2(-1, -1)
 var _chunk_views: Dictionary = {}
 var _projectile_views: Dictionary = {}
 var _arrow_tex: Texture2D
@@ -148,7 +150,10 @@ func _process(delta: float) -> void:
 			view.sync()
 	_sync_projectiles()
 	var player: KFPlayerSim = focus_player()
-	camera.follow(player.prev_pos.lerp(player.pos, Engine.get_physics_interpolation_fraction()), player.facing, delta)
+	if fixed_focus.x >= 0.0:
+		camera.follow(fixed_focus, 0, delta)
+	else:
+		camera.follow(player.prev_pos.lerp(player.pos, Engine.get_physics_interpolation_fraction()), player.facing, delta)
 	background.update_view(camera.view_rect())
 	marker.sync(player, delta)
 
