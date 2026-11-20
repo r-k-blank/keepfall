@@ -14,10 +14,10 @@ Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Pia
 - **Construit în avans, gratuit:**
   - din Faza 2: efecte sonore și muzică prin cod;
   - din Faza 4: progresia offline (nivel, titluri, misiuni zilnice) și sfaturile pentru primele meciuri.
-- **Încă deschise din Faza 0:**
-  - testul pe Galaxy J4+ (cere telefonul);
-  - CI pe GitHub (cere contul);
-  - pluginurile de plată (la Faza 3).
+- **Faza 0, actualizare:**
+  - testul pe Galaxy J4+ a dat 22 FPS pe v0.3.0, așa că în v0.3.2 am optimizat (simulare la 30 Hz, boți mai ieftini, limită automată la 30 FPS); rezultatul pe telefon e de remăsurat;
+  - depozitul privat GitHub (r-k-blank/keepfall) și CI-ul cu teste și laborator sunt făcute;
+  - pluginurile de plată rămân pentru Faza 3.
 
 **Decizia „cost zero” (20.11.2026):** proprietarul a cerut ca toate fazele să continue fără cheltuieli, cu deciziile luate de Claude. Consecințe:
 

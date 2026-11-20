@@ -12,6 +12,8 @@ The old v0.7 code lives in `_legacy/` (has `.gdignore`, not loaded) and in git t
 
 Process: ship a playable build every week, prove a feature is fun before polishing, name tests after rules (not versions), and keep one living plan plus a short changelog instead of long per-version reports.
 
+Source of truth: private GitHub repo `r-k-blank/keepfall` (`origin`, branch `main`), pushed with the `gh` CLI (installed at `C:\Program Files\GitHub CLI\gh.exe`, logged in). GitHub Actions (`.github/workflows/ci.yml`) runs the rule tests and a 4-match lab with `--strict` on every push, within the free minutes.
+
 ## Commands
 
 The engine is a portable copy in `.tools/godot/` (gitignored). Use `Godot_v4.7.2-stable_win64_console.exe` for anything headless, so output reaches stdout and exit codes are kept.
