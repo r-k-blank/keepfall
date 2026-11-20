@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.2.0 — Faza 1: „Jucăria” (20.11.2026)
+
+- **Conquest 3v3 offline contra boților:** hartă simetrică generată din seed (160×64), faza de construcție de 90 s cu barieră la mijloc, apoi război de 6,5 min. Câștigă cine aduce de 3 ori steagul inamic acasă; la egalitate decid eliminările.
+- **Trei clase.**
+  - **Knight:** 5 inimi. Sabia are lovitură rapidă, încărcată sau rotire. Scutul blochează din față. Are o bombă și Shield Rush.
+  - **Archer:** 3 inimi. Arcul are 3 trepte de încărcare, ochire automată la atingere scurtă și glisare pentru ochire manuală, cu traiectoria afișată. Are pumnal și Rope Arrow.
+  - **Builder:** 3 inimi. Construiește și sapă, repară cu ciocanul și are Scaffold.
+- **Construcție nouă:** uși de echipă (solide doar pentru inamici) și planuri ridicate bloc cu bloc: turn, poartă, zid jos. Fantoma planului cade singură pe sol.
+- **Mișcare:** săritura de pe perete urcă 3 blocuri, dar nu 4.
+- **Boți:**
+  - Navigare A* pe grilă: mers, salt, cădere, scări, platforme, spargerea construcțiilor inamice.
+  - Atacă în valuri, își escortează Knight-ul și ridică scutul la săgeți.
+  - Builder-ii își ridică singuri castelul.
+  - Trei dificultăți: Easy, Normal, Hard.
+- **Laborator de simulare** (`Lab.cmd`): meciuri bot contra bot în masă, cu rezultate, steaguri luate, matricea eliminărilor pe clase, boți blocați și costul pe tick.
+- **Artă nouă din Pixel Forge:** Knight, Archer, arcul rotit spre țintă, uși, frânghie, schelă, piatra steagului, steaguri care flutură, corturi, săgeți, bombe, inimi și iconițe.
+- **Interfață:**
+  - Meniu principal peste un meci real de boți, alegerea clasei la reapariție, pauză cu „STUCK? RESPAWN” și ecran final cu MVP.
+  - HUD cu inimi, scor, cronometru, jurnal de eliminări și anunțuri.
+  - Butoane touch pentru scut sau pumnal și pentru abilitatea specială, cu cooldown vizibil.
+- **Teste:** 800 de verificări în 10 suite. Simularea merge de ~35 de ori mai repede decât timpul real, cu 6 boți.
+
+**De știut:** în laborator, între boți, steagul e luat des, dar rar adus acasă (purtătorul moare pe drum). Arcașul e cea mai puternică clasă între boți (K/D ~3,5). Le reglăm după testele cu oameni. Neverificat: performanța pe J4+ și cât de distractiv e pentru oameni (poarta fazei).
+
 ## 0.1.0 — Faza 0: fundația (20.11.2026)
 
 - Pivot de la „Piatra și Apele” la **Keepfall**. Prototipul v0.7 e arhivat (`_legacy/`, tag `arhiva-piatra-si-apele-v0.7`).

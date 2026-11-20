@@ -7,7 +7,7 @@ extends RefCounted
 enum Place { OK, INVALID, OCCUPIED, OUT_OF_REACH, BODY, NO_SUPPORT, NO_RESOURCES, ZONE }
 enum Dig { OK, EMPTY, UNBREAKABLE, OUT_OF_REACH, NOT_EXPOSED }
 
-const BUILD_REACH: float = 48.0
+const BUILD_REACH: float = 52.0
 const DIG_REACH: float = 36.0
 const DIG_INTERVAL: float = 0.24
 const SWING_TIME: float = 0.21

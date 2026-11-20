@@ -447,10 +447,16 @@ func _build(it: KFIntent, dt: float) -> bool:
 	var stand_x: int = origin.x - 1 if p.team == 0 else origin.x + dims.x
 	var stand: Vector2i = _ground_cell(stand_x)
 	var feet: Vector2i = KFNav.feet_cell(p)
-	var at_stand: bool = feet == stand and absf(p.pos.x - (stand.x * KFBlocks.TILE + 4.0)) < 2.5 and p.grounded
+	# Stand on the far half of the cell next to the site: a centred body still
+	# pokes 0.5-2 px into the first column and would block its own blocks.
+	var spot: float = stand.x * KFBlocks.TILE + (2.0 if p.team == 0 else 6.0)
+	var at_stand: bool = feet == stand and absf(p.pos.x - spot) < 1.2 and p.grounded
 	if not at_stand:
-		_set_goal(stand, true)
-		_move(it)
+		if feet == stand and p.grounded:
+			it.move.x = signf(spot - p.pos.x) * 0.3
+		else:
+			_set_goal(stand, true)
+			_move(it)
 		return true
 	if p.blueprint_job.is_empty():
 		var index: int = int(spec[0])

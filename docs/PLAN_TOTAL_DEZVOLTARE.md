@@ -2,7 +2,29 @@
 
 Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Piatra și Apele” (puzzle hidraulic single-player). Documentele vechi rămân în `docs/` ca arhivă.
 
-**Progres (20.11.2026): Faza 0 e gata**, versiunea 0.1.0, verificată pe PC și pe emulator Android 16 (detalii în [CHANGELOG](../CHANGELOG.md)). Încă deschise din Faza 0: testul pe Galaxy J4+ (cere telefonul), CI pe GitHub (cere contul) și verificarea pluginurilor de plată și reclame (mutată la începutul Fazei 3, când sunt necesare). Urmează Faza 1: Knight, Archer, boți, Conquest 3v3 offline.
+**Progres (20.11.2026):**
+
+- **Faza 0 e gata** (v0.1.0).
+- **Conținutul Fazei 1 e construit** (v0.2.0):
+  - Conquest 3v3 offline contra boților.
+  - Knight, Archer, Builder, planuri și uși de echipă.
+  - Laboratorul de simulare.
+- **Poarta Fazei 1 rămâne deschisă:** 10 testeri și 30 FPS pe J4+. Detalii în [CHANGELOG](../CHANGELOG.md).
+- **Încă deschise din Faza 0:**
+  - testul pe Galaxy J4+ (cere telefonul);
+  - CI pe GitHub (cere contul);
+  - pluginurile de plată (la Faza 3).
+
+**Decizia „cost zero” (20.11.2026):** proprietarul a cerut ca toate fazele să continue fără cheltuieli, cu deciziile luate de Claude. Consecințe:
+
+| Ce | Varianta gratuită |
+| --- | --- |
+| Distribuție până la Play | APK pe itch.io și GitHub Releases |
+| Pagina de confidențialitate | GitHub Pages |
+| Servere online (Faza 3) | Mai întâi gazdă pe telefon sau PC (rețea locală). Apoi o mașină virtuală gratuită (Oracle Cloud Always Free) cu Nakama în Docker |
+| Crash-uri | Nivelul gratuit Sentry sau loguri proprii |
+
+Singurul cost inevitabil rămâne taxa unică Google Play Console (25 $). O cerem doar când jocul e gata de testare închisă pe Play.
 
 **Deciziile proprietarului (19.11.2026):** pivot confirmat, numele îl alege Claude, Claude desenează arta, Claude face toată dezvoltarea, iar lumea trebuie să fie interesantă la nivel mondial (fără temă românească).
 

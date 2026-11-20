@@ -4,32 +4,48 @@ Joc de asediu medieval 2D pentru telefon: construiești un castel bloc cu bloc, 
 
 **Planul complet:** [docs/PLAN_TOTAL_DEZVOLTARE.md](docs/PLAN_TOTAL_DEZVOLTARE.md). **Ce s-a schimbat:** [CHANGELOG.md](CHANGELOG.md).
 
-## Starea actuală: Faza 0 (fundația), versiunea 0.1.0
+## Starea actuală: Faza 1 („Jucăria”), versiunea 0.2.0
 
-![Joc pe Android](art/screenshots/faza0-android-touch.png)
+Meci **Conquest 3v3 offline**: tu și doi boți contra trei boți.
 
-Ce se poate face acum, într-o lume de test generată din seed:
+1. **Faza de construcție (90 s):** o barieră ține echipele separate. Builder-ii ridică turnul-poartă și zidul.
+2. **Războiul (6,5 min):** aduci steagul inamic la steagul tău, cât timp al tău e acasă. Prima echipă cu 3 capturi câștigă. La final, la egalitate, decid eliminările.
 
-- **Mișcare:** alergare, săritură (peste 2 blocuri, nu peste 3), urcare automată pe o treaptă de un bloc, scări, platforme din lemn prin care sari în sus și cobori ținând jos.
-- **Săpat** cu târnăcopul: blocurile se crapă vizibil și dau resurse (piatră, aur, lemn din copaci). Un copac tăiat de la bază cade cu totul.
-- **Construcție:** lemn, piatră, platformă, scară, cu cost și validare (rază, ocupat, sprijin, resurse). Pe telefon atingi celula, iar glisând construiești o linie.
-- **Integritate structurală:** ce nu mai are sprijin cade ca o bucată și se sparge în resturi. Încearcă să sapi baza turnului de lemn de lângă spawn.
-- **Lumină în subteran:** lumina cerului coboară prin puțurile săpate.
+| Clasă | Viață | Acțiune | Secundar | Specială |
+| --- | --- | --- | --- | --- |
+| **Knight** | 5 inimi | Sabie: atingere = tăietură, ținut = lovitură încărcată (sparge lemn), mai mult = rotire. Bomba din bară | Scut (blochează din față) | Shield Rush: fandare care împinge și sparge uși |
+| **Archer** | 3 inimi | Arc: ții ca să încarci, glisezi ca să țintești. Atingerea scurtă ochește singură | Pumnal | Rope Arrow: frânghie pe care te cațeri |
+| **Builder** | 3 inimi | Târnăcop, blocuri, uși de echipă, planuri (turn, poartă, zid) | Ciocan (repară) | Scaffold: pod temporar de 5 blocuri |
 
-Toată arta e desenată prin cod cu [Pixel Forge](tools/pixelforge/). Nu există imagini generate de AI în joc.
+Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 blocuri), integritate structurală și turnuri care se prăbușesc.
 
 ## Cum încerci
 
-- **Android:** instalează `builds/keepfall-0.1.0.apk` (Android 7+). Controale: joystick stânga-jos (sus/jos pentru scări și coborâre), săritură, butonul mare pentru acțiune (sapă sau construiește automat în față), atingere pe hartă pentru o țintă precisă, bara de jos pentru unelte.
-- **PC:** [Joaca.cmd](Joaca.cmd). A/D aleargă, W/S scări și coborâre, Spațiu sare, mouse-ul țintește și folosește unealta (glisează ca să construiești o linie), F pentru acțiunea automată, 1–5 sau rotița pentru unelte.
+- **Android:** instalează `builds/keepfall.apk` (Android 7+).
+  - **Stânga:** joystick (sus/jos pentru scări și coborâre).
+  - **Dreapta:** butonul mare face acțiunea (glisează din el ca să țintești), butonul de deasupra săriturii e scutul, pumnalul sau ciocanul, iar butonul mic de sus e abilitatea specială.
+  - **Pe hartă:** atingerea ochește (Archer) sau alege blocul (Builder).
+- **PC:** [Joaca.cmd](Joaca.cmd).
+
+  | Comandă | Tastă |
+  | --- | --- |
+  | Mișcare | A/D |
+  | Scări și coborâre | W/S |
+  | Săritură | Spațiu |
+  | Acțiune principală (ochire cu mouse-ul) | Click stânga |
+  | Acțiune secundară | Click dreapta |
+  | Abilitatea specială | E sau Q |
+  | Unelte | 1–9 sau rotița |
+  | Pauză | Esc |
 
 ## Pentru dezvoltare
 
 | Comandă | Ce face |
 | --- | --- |
-| `Teste.cmd` | Rulează toate testele (`game/tests/test_*.gd`, descoperite automat). `Teste.cmd --only=structure` rulează o suită |
-| `python tools/pixelforge/build.py` | Regenerează toată arta în `game/assets/generated/` (previzualizări mărite în `art/preview/`) |
+| `Teste.cmd` | Toate testele de reguli (`game/tests/test_*.gd`). `Teste.cmd --only=combat` rulează o suită |
+| `Lab.cmd --matches=10` | Laboratorul de simulare: meciuri bot contra bot, echilibru pe clase, boți blocați, cost pe tick (`--strict` pentru CI) |
+| `python tools/pixelforge/build.py` | Regenerează toată arta în `game/assets/generated/` |
 | `tools\build_android.cmd` | Artă → import → teste → APK semnat de depanare |
-| `Godot_console --path . -- --demo=collapse --capture=x.png --frames=44` | Captură automată (demo-uri: `collapse`, `dig`, `build`; plus `--touch-ui`, `--seed=`, `--teleport=X,Y`) |
+| `Godot_console --path . -- --spectate --capture=x.png --frames=3000` | Captură automată. Opțiuni: `--match --class=archer`, `--sandbox`, `--demo=collapse`, `--touch-ui`, `--seed=` |
 
 Prototipul vechi „Piatra și Apele” (v0.7) e arhivat în `_legacy/` și în tag-ul git `arhiva-piatra-si-apele-v0.7`.
