@@ -17,7 +17,7 @@ extends Node
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.3.0"
+const VERSION: String = "0.3.1"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU

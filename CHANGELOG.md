@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.1 — Performanță pentru telefoane slabe (20.11.2026)
+
+- **Galaxy J4+ măsurat la 22 FPS.** Am refăcut ce costa cel mai mult:
+  - **Simularea rulează la 30 de pași pe secundă** (cum prevede planul), iar afișarea interpolează mișcarea, ca să rămână lină.
+  - **Fizica nouă (integrare exactă)** păstrează înălțimea săriturilor și traiectoria săgeților identice.
+  - **Boții** își caută drumul în bucăți mici, câte una pe tick. Cel mai lent pas al lor a scăzut de la 28 la 7 ms pe PC, iar media simulării de la 0,76 la 0,51 ms pe pas.
+  - **Telefoanele care trec sub 45 FPS** în primele secunde de meci se fixează automat la 30 FPS stabili, cu mai puține particule. Setarea rămâne salvată.
+- **Faza 2:**
+  - săgeți la marginea ecranului către steagurile care nu se văd, cu distanța în blocuri;
+  - personajele învinse cad și dispar;
+  - ecranul HOW TO PLAY;
+  - modul LEFT-HANDED (din pauză);
+  - înregistrare de clipuri (`tools\make_clip.cmd`, primul clip e în `builds/keepfall_clip.mp4`).
+
 ## 0.3.0 — Multiplayer local, sunet și progresie (20.11.2026)
 
 - **Multiplayer în rețeaua locală (Faza 1b), fără servere și fără cost:**
