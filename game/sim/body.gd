@@ -17,8 +17,11 @@ static func rect_at(pos: Vector2, size: Vector2) -> Rect2:
 
 static func is_one_way(world: KFWorldGrid, x: int, y: int, team: int = -1, leafy: bool = false) -> bool:
 	var id: int = world.get_block(x, y)
-	if leafy and id == KFBlocks.LEAVES:
-		return true
+	if leafy:
+		if id == KFBlocks.LEAVES:
+			return true
+		if id == KFBlocks.TRUNK:
+			return world.get_block(x, y - 1) != KFBlocks.TRUNK
 	if id == KFBlocks.PLATFORM or id == KFBlocks.SCAFFOLD:
 		return true
 	if id == KFBlocks.LADDER:

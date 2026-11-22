@@ -21,6 +21,7 @@ var props: KFPropsView
 var ambient: KFAmbientView
 var floaters: KFFloaters
 var _machine_views: Dictionary = {}
+var _step_dust: Array[float] = []
 var _boulder_tex: Texture2D
 var _bolt_tex: Texture2D
 var characters: Array[KFCharacterView] = []
@@ -133,6 +134,13 @@ func consume(events: Array[Dictionary]) -> void:
 				var victim: KFPlayerSim = session.player_by_id(int(e["id"]))
 				effects.burst(e["pos"], [Color.WHITE, KFTeams.COLORS[victim.team]], 6 + int(e["amount"]) * 2, 70.0, 2.0)
 				effects.spark(e["pos"], 3.0 + int(e["amount"]))
+				var stop: float = 0.05 + 0.02 * mini(int(e["amount"]), 4)
+				characters[victim.id].freeze(stop)
+				var attacker: int = int(e.get("attacker", -1))
+				if attacker >= 0 and attacker < characters.size():
+					characters[attacker].freeze(stop)
+					if attacker == focus_id and attacker != victim.id:
+						floaters.add(str(int(e["amount"])), (e["pos"] as Vector2) + Vector2(0, -8), Color8(255, 236, 150))
 				if int(e["id"]) == focus_id:
 					camera.add_shake(1.5 + int(e["amount"]) * 0.5)
 			"blocked":
@@ -187,7 +195,10 @@ func _process(delta: float) -> void:
 	var flag_tex: Array[Texture2D] = [props.flag_frame(0), props.flag_frame(1)]
 	for i: int in characters.size():
 		var p: KFPlayerSim = session.players[i]
+		var viewer: KFPlayerSim = focus_player()
+		characters[i].concealed = p.team != viewer.team and session.hidden_from(viewer, p)
 		characters[i].sync(p, delta, flag_tex[p.carrying] if p.carrying >= 0 else null)
+		_dust(i, p, delta)
 	for chunk: KFFallingChunk in session.chunks:
 		var view: KFChunkView = _chunk_views.get(chunk.id)
 		if view != null:
@@ -203,6 +214,21 @@ func _process(delta: float) -> void:
 	ambient.update_view(camera.view_rect(), delta)
 	terrain.set_focus(player.pos if player.alive else Vector2(-9999, -9999))
 	marker.sync(player, delta)
+
+
+## Dust under running feet and hard landings.
+func _dust(i: int, p: KFPlayerSim, delta: float) -> void:
+	if not p.alive:
+		return
+	if characters[i].landed > 170.0:
+		effects.puff(p.pos + Vector2(0, -1), 3, 5.0)
+	while _step_dust.size() <= i:
+		_step_dust.append(0.0)
+	if p.grounded and absf(p.vel.x) > 45.0:
+		_step_dust[i] -= delta
+		if _step_dust[i] <= 0.0:
+			_step_dust[i] = 0.27
+			effects.step_dust(p.pos + Vector2(-p.facing * 3.0, -1.0))
 
 
 func _sync_machines(delta: float) -> void:
@@ -267,30 +293,29 @@ func _sync_projectiles() -> void:
 			_projectile_views.erase(id)
 
 
-## The fallen character tips over, hops and fades: a clear "down" signal.
+## The fallen character plays its death animation, lies there and fades.
 func _spawn_corpse(p: KFPlayerSim) -> void:
 	if p.id >= characters.size():
 		return
 	var view: KFCharacterView = characters[p.id]
 	var frames: SpriteFrames = view.sprite.sprite_frames
-	if frames == null or not frames.has_animation(view.sprite.animation):
+	if frames == null or not frames.has_animation("die"):
 		return
-	var body: Sprite2D = Sprite2D.new()
-	body.texture = frames.get_frame_texture(view.sprite.animation, view.sprite.frame)
+	var body: AnimatedSprite2D = AnimatedSprite2D.new()
+	body.sprite_frames = frames
+	body.centered = false
+	body.offset = view.sprite.offset
 	body.flip_h = view.sprite.flip_h
-	body.centered = true
-	body.offset = Vector2(0, -10)
 	body.position = p.pos.round()
 	body.z_index = 2
 	add_child(body)
+	body.play("die")
 	var side: float = -1.0 if p.facing > 0 else 1.0
+	var ground: Vector2 = Vector2(p.pos.x + side * 5.0, p.pos.y)
 	var tween: Tween = body.create_tween()
-	tween.set_parallel(true)
-	tween.tween_property(body, "rotation", side * PI * 0.5, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tween.tween_property(body, "position", body.position + Vector2(side * -6.0, -4.0), 0.18)
-	tween.chain().tween_property(body, "position", body.position + Vector2(side * -8.0, 0.0), 0.2)
-	tween.chain().tween_property(body, "modulate:a", 0.0, 0.9).set_delay(0.6)
-	tween.chain().tween_callback(body.queue_free)
+	tween.tween_property(body, "position", ground, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(body, "modulate:a", 0.0, 0.8).set_delay(1.1)
+	tween.tween_callback(body.queue_free)
 
 
 func _tree_landed(e: Dictionary) -> void:

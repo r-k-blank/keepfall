@@ -6,6 +6,10 @@ extends Node2D
 
 const GEN: String = "res://game/assets/generated/"
 const HEALTH_SHOW: float = 2.5
+const FLASH_SHADER: String = "res://game/presentation/flash.gdshader"
+## Animations that play to their end once started.
+const ONE_SHOTS: PackedStringArray = ["slash", "power", "spin", "stab", "swing", "hammer", "place", "throw", "land"]
+const BOW_RELEASE: float = 0.16
 
 static var _frames_cache: Dictionary = {}
 static var _meta_cache: Dictionary = {}
@@ -18,6 +22,7 @@ var _team: int = -1
 var _anchor: Vector2 = Vector2(12, 27)
 var _frame_w: int = 24
 var _bow_pivot: Vector2 = Vector2.ZERO
+var _bow_center: Vector2 = Vector2.ZERO
 var _bow_textures: Array[AtlasTexture] = []
 var _last_serial: int = -1
 var _last_attack: int = 0
@@ -25,6 +30,17 @@ var _health_timer: float = 0.0
 var _last_health: int = -1
 var _player: KFPlayerSim
 var _time: float = 0.0
+var _was_grounded: bool = true
+var _fall_speed: float = 0.0
+var _was_charging: bool = false
+var _release: float = 0.0
+## Hit stop: the animation holds for a moment when a blow lands.
+var _freeze: float = 0.0
+var _material: ShaderMaterial
+## Set by the world view: the focused player cannot see this one (in leaves).
+var concealed: bool = false
+## Fall speed of a landing that happened this frame, else 0 (dust).
+var landed: float = 0.0
 
 
 func _ready() -> void:
@@ -32,6 +48,9 @@ func _ready() -> void:
 	sprite = AnimatedSprite2D.new()
 	sprite.centered = false
 	add_child(sprite)
+	_material = ShaderMaterial.new()
+	_material.shader = load(FLASH_SHADER)
+	sprite.material = _material
 	bow = Sprite2D.new()
 	bow.centered = true
 	bow.visible = false
@@ -66,12 +85,15 @@ func _apply_class(cls: int, team: int) -> void:
 		_bow_pivot = Vector2(float(pivot[0]), float(pivot[1]))
 		var sheet: Texture2D = load(GEN + "bow_%s.png" % team_name)
 		var bs: Array = meta["bow_size"]
-		for i: int in 3:
+		for i: int in int(meta.get("bow_frames", 3)):
 			var region: AtlasTexture = AtlasTexture.new()
 			region.atlas = sheet
 			region.region = Rect2(i * int(bs[0]), 0, int(bs[0]), int(bs[1]))
 			_bow_textures.append(region)
 		bow.texture = _bow_textures[0]
+		var center: Array = meta["bow_center"]
+		bow.centered = false
+		_bow_center = Vector2(float(center[0]), float(center[1]))
 
 
 static func _meta(cls_name: String) -> Dictionary:
@@ -105,12 +127,15 @@ static func _frames(cls_name: String, team_name: String, meta: Dictionary) -> Sp
 
 func sync(p: KFPlayerSim, delta: float, flag_texture: Texture2D) -> void:
 	_time += delta
+	_freeze = maxf(0.0, _freeze - delta)
+	_release = maxf(0.0, _release - delta)
 	if p.cls != _cls or p.team != _team:
 		_apply_class(p.cls, p.team)
 	visible = p.alive
 	if not p.alive:
 		_last_health = -1
 		return
+	_track_motion(p)
 	position = p.prev_pos.lerp(p.pos, Engine.get_physics_interpolation_fraction()).round()
 	var flip: bool = p.facing < 0
 	sprite.flip_h = flip
@@ -126,12 +151,31 @@ func sync(p: KFPlayerSim, delta: float, flag_texture: Texture2D) -> void:
 	queue_redraw()
 
 
+func _track_motion(p: KFPlayerSim) -> void:
+	landed = 0.0
+	if p.grounded and not _was_grounded and p.machine < 0:
+		landed = _fall_speed
+	if not p.grounded:
+		_fall_speed = maxf(p.vel.y, 0.0)
+	_was_grounded = p.grounded
+	if _was_charging and not p.charging and p.cls == KFClasses.ARCHER:
+		_release = BOW_RELEASE
+	_was_charging = p.charging
+
+
+## Holds the pose briefly; called for both sides of a hit.
+func freeze(seconds: float) -> void:
+	_freeze = maxf(_freeze, seconds)
+
+
 func _animate(p: KFPlayerSim) -> void:
 	var wanted: String = _base_anim(p)
 	var restart: bool = false
 	match p.cls:
 		KFClasses.KNIGHT:
-			if p.shielding:
+			if p.rush_timer > 0.0:
+				wanted = "rush"
+			elif p.shielding:
 				wanted = "block"
 			elif p.attack == KFCombat.Attack.SLASH:
 				wanted = "slash"
@@ -142,31 +186,44 @@ func _animate(p: KFPlayerSim) -> void:
 			elif p.charging:
 				wanted = "charge"
 			elif p.swing_timer > 0.0:
-				wanted = "swing"
+				wanted = "throw"
 		KFClasses.ARCHER:
 			if p.attack == KFCombat.Attack.STAB:
 				wanted = "stab"
 			elif p.charging and p.grounded and absf(p.vel.x) < 8.0:
 				wanted = "draw"
 		KFClasses.BUILDER:
-			if p.swing_timer > 0.0 or p.attack == KFCombat.Attack.PICK:
+			if p.attack == KFCombat.Attack.PICK:
 				wanted = "swing"
+			elif p.swing_timer > 0.0:
+				wanted = "hammer" if p.repair_timer > 0.0 else ("swing" if p.current_item() == KFItems.PICKAXE else "place")
+	if p.machine >= 0:
+		wanted = "crew"
+	elif p.stun > 0.18 and p.attack == KFCombat.Attack.NONE:
+		wanted = "hurt"
+	elif landed > 150.0 and wanted == "idle":
+		wanted = "land"
+		restart = true
 	if p.action_serial != _last_serial or p.attack != _last_attack:
-		restart = p.attack != KFCombat.Attack.NONE or wanted == "swing"
+		restart = p.attack != KFCombat.Attack.NONE or wanted in ["swing", "hammer", "place", "throw"]
 		_last_serial = p.action_serial
 		_last_attack = p.attack
 	if restart and sprite.sprite_frames.has_animation(wanted):
 		sprite.play(wanted)
 		sprite.frame = 0
 	elif sprite.animation != wanted and sprite.sprite_frames.has_animation(wanted):
-		var one_shot: bool = sprite.animation in ["slash", "power", "spin", "stab", "swing"] and sprite.is_playing()
-		if not one_shot or wanted in ["block", "charge"]:
+		var one_shot: bool = String(sprite.animation) in ONE_SHOTS and sprite.is_playing()
+		if sprite.animation == "land" and wanted == "run":
+			one_shot = false
+		if not one_shot or wanted in ["block", "charge", "hurt", "jump", "fall", "rush", "crew"]:
 			sprite.play(wanted)
 	sprite.speed_scale = 1.0
 	if wanted == "run":
 		sprite.speed_scale = clampf(absf(p.vel.x) / KFPlayerSim.RUN_SPEED, 0.4, 1.3)
 	elif wanted == "climb":
 		sprite.speed_scale = 1.0 if absf(p.vel.y) > 1.0 or absf(p.vel.x) > 1.0 else 0.0
+	if _freeze > 0.0:
+		sprite.speed_scale = 0.0
 
 
 func _base_anim(p: KFPlayerSim) -> String:
@@ -181,15 +238,19 @@ func _base_anim(p: KFPlayerSim) -> String:
 
 func _tint(p: KFPlayerSim, delta: float) -> void:
 	var c: Color = Color.WHITE
+	var flash: float = 0.0
 	if p.hurt_flash > 0.0:
-		c = Color(1.8, 1.2, 1.2)
+		flash = clampf(p.hurt_flash / 0.2, 0.0, 1.0) * 0.85
 	elif p.charging and p.cls == KFClasses.KNIGHT and p.charge >= KFCombat.POWER_CHARGE:
 		var pulse: float = 0.5 + 0.5 * sin(_time * 30.0)
-		c = Color(1.0 + 0.4 * pulse, 1.0 + 0.4 * pulse, 1.0 + 0.2 * pulse)
+		flash = 0.35 * pulse
 	if p.invuln > 0.0 and fmod(_time, 0.2) < 0.1:
 		c.a = 0.45
 	if p.stun > 0.25:
 		c = c * Color(0.85, 0.85, 1.0)
+	if concealed:
+		c.a *= 0.1
+	_material.set_shader_parameter("flash", flash)
 	sprite.modulate = c
 	bow.modulate = c
 	if _last_health >= 0 and p.health < _last_health:
@@ -201,7 +262,7 @@ func _tint(p: KFPlayerSim, delta: float) -> void:
 func _sync_bow(p: KFPlayerSim) -> void:
 	if _bow_textures.is_empty():
 		return
-	bow.visible = not p.climbing and p.attack != KFCombat.Attack.STAB
+	bow.visible = p.attack != KFCombat.Attack.STAB and p.machine < 0 and (not p.climbing or p.charging)
 	if not bow.visible:
 		return
 	var stage: int = 0
@@ -212,52 +273,28 @@ func _sync_bow(p: KFPlayerSim) -> void:
 		angle = dir.angle()
 	else:
 		angle = Vector2(p.facing, 0.7).angle()
+		if _release > 0.0:
+			stage = 3
+			angle = (p.aim_dir if p.aim_dir.x * p.facing > 0.0 else Vector2(p.facing, 0.0)).angle()
 	bow.texture = _bow_textures[stage]
 	var snapped: float = roundf(angle / (PI / 16.0)) * (PI / 16.0)
 	var flip: bool = absf(wrapf(snapped, -PI, PI)) > PI * 0.5
 	bow.flip_v = flip
 	bow.rotation = snapped
+	bow.offset = -_bow_center if not flip else Vector2(-_bow_center.x, _bow_center.y - bow.texture.get_height())
 	var pivot: Vector2 = _bow_pivot
 	if p.facing < 0:
 		pivot.x = -pivot.x - 1.0
 	bow.position = pivot
 
 
-## A short smear arc right after a blow lands: makes every swing readable.
-func _draw_trail() -> void:
-	var p: KFPlayerSim = _player
-	if p.attack == KFCombat.Attack.NONE:
-		return
-	var spec: Dictionary = KFCombat.SPECS[p.attack]
-	var since_hit: float = p.attack_t - float(spec["hit"])
-	if since_hit < -0.03 or since_hit > 0.12:
-		return
-	var a: float = clampf(1.0 - since_hit / 0.12, 0.0, 1.0)
-	var shoulder: Vector2 = Vector2(0, -12)
-	var reach: float = float(spec["reach"])
-	var f: float = float(p.facing)
-	match p.attack:
-		KFCombat.Attack.SPIN:
-			draw_arc(shoulder, reach - 2.0, 0.0, TAU, 24, Color(1, 1, 1, 0.55 * a), 2.0)
-		KFCombat.Attack.STAB, KFCombat.Attack.PICK:
-			draw_line(shoulder + Vector2(f * 4.0, 0), shoulder + Vector2(f * reach, 0), Color(1, 1, 1, 0.6 * a), 1.0)
-		_:
-			var heavy: bool = p.attack == KFCombat.Attack.POWER
-			var color: Color = Color(1.0, 0.92, 0.6, 0.75 * a) if heavy else Color(1, 1, 1, 0.65 * a)
-			var start: float = -1.1 if f > 0.0 else PI + 1.1
-			var end: float = 0.9 if f > 0.0 else PI - 0.9
-			draw_arc(shoulder, reach - 3.0, start, end, 12, color, 3.0 if heavy else 2.0)
-			draw_arc(shoulder, reach - 6.0, start, end, 12, Color(color, color.a * 0.4), 1.0)
-
-
 func _draw() -> void:
-	if _player == null or not _player.alive:
+	if _player == null or not _player.alive or concealed:
 		return
-	_draw_trail()
 	if _health_timer <= 0.0 or _player.max_health <= 0:
 		return
 	var w: float = 12.0
-	var y: float = -_anchor.y + 2.0
+	var y: float = -32.0
 	var frac: float = clampf(float(_player.health) / _player.max_health, 0.0, 1.0)
 	draw_rect(Rect2(-w * 0.5 - 1.0, y - 1.0, w + 2.0, 3.0), Color(0.1, 0.08, 0.15, 0.85))
 	draw_rect(Rect2(-w * 0.5, y, w * frac, 1.0), KFTeams.COLORS[_player.team].lightened(0.15))

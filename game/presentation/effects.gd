@@ -45,6 +45,12 @@ func puff(center: Vector2, count: int, spread: float) -> void:
 		_puffs.append(Vector4(center.x + off.x, center.y + off.y, randf_range(2.0, 4.0), randf_range(0.5, 0.9)))
 
 
+## One faint low puff (footsteps).
+func step_dust(at: Vector2) -> void:
+	if _puffs.size() < max_puffs:
+		_puffs.append(Vector4(at.x, at.y, 1.0, 0.32))
+
+
 func spark(center: Vector2, size: float) -> void:
 	if _sparks.size() < 16:
 		_sparks.append(Vector4(center.x, center.y, 0.12, size))

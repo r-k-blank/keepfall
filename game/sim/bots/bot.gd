@@ -73,6 +73,8 @@ var engine_rest: float = 0.0          ## time before looking at engines again
 var engine_aim: Vector2 = Vector2.INF
 var engine_aim_timer: float = 0.0
 var want_seat: bool = false
+var perch_cell: Vector2i = Vector2i(-1, -1)   ## treetop this Archer snipes from
+var perch_timer: float = 0.0
 var want_engine: int = -1             ## kind this Builder is about to place
 ## Set by go_to(): the bot walks to a fixed cell and ignores objectives (tests, demos).
 var fixed_goal: bool = false
@@ -233,7 +235,46 @@ func _decide() -> void:
 			return
 	if p.cls == KFClasses.KNIGHT and _wave_hold(m, dir):
 		return
+	if p.cls == KFClasses.ARCHER and _snipe_from_tree(m, dir):
+		return
 	_set_goal(_flag_cell(m.flag_home[enemy]), false)
+
+
+## Archers without a Knight to escort climb a tall tree near the front and
+## shoot from the crown, where nobody sees them until they do.
+func _snipe_from_tree(m: KFConquest, dir: int) -> bool:
+	perch_timer -= THINK_INTERVAL
+	if perch_timer <= 0.0:
+		perch_timer = 14.0 + rng.randf() * 8.0
+		perch_cell = _find_perch(m, dir) if rng.randf() < 0.75 else Vector2i(-1, -1)
+	if perch_cell.x < 0 or not nav.standable(perch_cell.x, perch_cell.y):
+		return false
+	_set_goal(perch_cell, true)
+	return true
+
+
+## The best treetop between the own gate and a little past the middle.
+func _find_perch(m: KFConquest, dir: int) -> Vector2i:
+	var mid: int = int(m.mid_x / KFBlocks.TILE)
+	var best: Vector2i = Vector2i(-1, -1)
+	var best_score: float = 0.0
+	for k: int in range(-32, 6):
+		var x: int = mid + k * dir
+		var top: int = 2
+		while top < s.world.height - 4 and s.world.get_block(x, top) == KFBlocks.AIR:
+			top += 1
+		if s.world.get_block(x, top) != KFBlocks.LEAVES:
+			continue
+		var trunk: bool = false
+		for y: int in range(top, mini(top + 8, s.world.height)):
+			trunk = trunk or s.world.get_block(x, y) == KFBlocks.TRUNK
+		if not trunk or not nav.standable(x, top - 1):
+			continue
+		var score: float = 30.0 - absf(k + 8.0) + (s.world.surface[x] - top) * 0.8 + rng.randf() * 6.0
+		if score > best_score:
+			best_score = score
+			best = Vector2i(x, top - 1)
+	return best
 
 
 ## Knights gather before mid-map until a teammate joins (or a short wait

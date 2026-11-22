@@ -1,62 +1,127 @@
 {
  "frame_size": [
-  24,
-  28
+  46,
+  40
  ],
  "anchor": [
-  12,
-  27
+  21,
+  37
  ],
  "animations": {
   "idle": {
    "frames": [
     0,
-    1
+    1,
+    2,
+    3,
+    4,
+    5
    ],
-   "fps": 2.0,
+   "fps": 5.0,
    "loop": true
   },
   "run": {
    "frames": [
-    2,
-    3,
-    4,
-    5,
     6,
-    7
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
    ],
-   "fps": 12.0,
+   "fps": 15.0,
    "loop": true
   },
   "jump": {
    "frames": [
-    8
+    14,
+    15
    ],
-   "fps": 1.0,
+   "fps": 8.0,
    "loop": false
   },
   "fall": {
    "frames": [
-    9
+    16,
+    17
    ],
-   "fps": 1.0,
+   "fps": 8.0,
+   "loop": true
+  },
+  "land": {
+   "frames": [
+    18,
+    19
+   ],
+   "fps": 14.0,
    "loop": false
   },
   "climb": {
    "frames": [
-    10,
-    11
+    20,
+    21,
+    22,
+    23
    ],
-   "fps": 6.0,
+   "fps": 8.0,
+   "loop": true
+  },
+  "hurt": {
+   "frames": [
+    24
+   ],
+   "fps": 1.0,
+   "loop": false
+  },
+  "die": {
+   "frames": [
+    25,
+    26,
+    27,
+    28,
+    29
+   ],
+   "fps": 11.0,
+   "loop": false
+  },
+  "crew": {
+   "frames": [
+    30,
+    31
+   ],
+   "fps": 2.5,
    "loop": true
   },
   "swing": {
    "frames": [
-    12,
-    13,
-    14
+    32,
+    33,
+    34,
+    35,
+    36
    ],
-   "fps": 14.0,
+   "fps": 20.0,
+   "loop": false
+  },
+  "hammer": {
+   "frames": [
+    37,
+    38,
+    39,
+    40
+   ],
+   "fps": 18.0,
+   "loop": false
+  },
+  "place": {
+   "frames": [
+    41,
+    42,
+    43
+   ],
+   "fps": 16.0,
    "loop": false
   }
  }

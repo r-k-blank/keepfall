@@ -8,7 +8,7 @@ const FLAKES: int = 70
 const WEATHER: Dictionary = {
 	"greenvale": {"kind": "pollen", "count": 18, "colors": [Color8(255, 250, 200), Color8(224, 246, 170)]},
 	"emberwood": {"kind": "leaf", "count": 30, "colors": [Color8(255, 181, 74), Color8(229, 122, 51), Color8(194, 65, 47)]},
-	"frostpeak": {"kind": "snow", "count": 70, "colors": [Color8(255, 255, 255), Color8(220, 234, 248)]},
+	"frostpeak": {"kind": "snow", "count": 52, "colors": [Color8(255, 255, 255), Color8(220, 234, 248)]},
 	"sunscar": {"kind": "dust", "count": 26, "colors": [Color8(255, 232, 178), Color8(240, 206, 140)]},
 	"gloomfen": {"kind": "firefly", "count": 26, "colors": [Color8(200, 255, 140), Color8(150, 240, 190)]},
 }

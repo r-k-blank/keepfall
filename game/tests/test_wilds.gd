@@ -123,6 +123,35 @@ func test_archers_hide_in_the_leaves_until_they_act() -> void:
 	check(not s.hidden_from(enemy, archer), "on the ground nobody hides")
 
 
+func test_bot_archers_climb_to_a_perch() -> void:
+	var m: KFMatch = KFMatch.new()
+	m.setup({"seed": "PERCH", "human_class": -1, "build_time": 0.0, "war_time": 300.0})
+	var bot: KFBot = null
+	for id: int in m.bots:
+		if (m.bots[id] as KFBot).p.cls == KFClasses.ARCHER:
+			bot = m.bots[id]
+			break
+	bot.nav.refresh()
+	var perch: Vector2i = bot._find_perch(m.session.mode, 1 if bot.p.team == 0 else -1)
+	check(perch.x >= 0, "there is a treetop to snipe from")
+	if perch.x < 0:
+		return
+	bot.p.pos = Vector2((perch.x - 3) * 8 + 4, bot._ground_cell(perch.x - 3).y * 8 + 8)
+	bot.go_to(perch)
+	for o: KFPlayerSim in m.session.players:
+		if o != bot.p:
+			o.pos = Vector2(o.pos.x, o.pos.y)
+	var best: float = INF
+	for i: int in 420:
+		m.session.nav_tokens = 1
+		var intents: Array[KFIntent] = []
+		for o: KFPlayerSim in m.session.players:
+			intents.append(bot.think(DT) if o == bot.p else KFIntent.new())
+		m.session.step(DT, intents)
+		best = minf(best, bot.p.pos.distance_to(Vector2(perch.x * 8 + 4, perch.y * 8 + 8)))
+	check(best < 20.0, "the bot climbs there (closest %.0f px)" % best)
+
+
 func test_spikes_hurt_only_the_other_team_and_wear_out() -> void:
 	var s: KFSession = _world_with_tree(50)
 	for x: int in range(29, 33):
