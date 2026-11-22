@@ -8,6 +8,7 @@ const DIR: String = "res://game/assets/generated/audio/"
 const POOL: int = 14
 const HEAR_RANGE: float = 380.0
 const SETTINGS_PATH: String = "user://settings.cfg"
+const STINGERS: PackedStringArray = ["music_victory", "music_defeat"]
 const STONY: Array[int] = [KFBlocks.STONE, KFBlocks.STONE_BLOCK, KFBlocks.GOLD_ORE, KFBlocks.BEDROCK, KFBlocks.KEYSTONE,
 	KFBlocks.COAL_ORE, KFBlocks.IRON_ORE, KFBlocks.CRYSTAL, KFBlocks.IRON_BLOCK]
 
@@ -31,7 +32,7 @@ func _ready() -> void:
 		add_child(player)
 		_pool.append(player)
 	_music = AudioStreamPlayer.new()
-	_music.volume_db = -9.0
+	_music.volume_db = -5.0
 	add_child(_music)
 	_load_settings()
 
@@ -41,7 +42,7 @@ func _stream(sound: String) -> AudioStream:
 		var path: String = DIR + sound + (".ogg" if sound.begins_with("music_") else ".wav")
 		var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
 		if stream is AudioStreamOggVorbis:
-			(stream as AudioStreamOggVorbis).loop = true
+			(stream as AudioStreamOggVorbis).loop = not STINGERS.has(sound)
 		_streams[sound] = stream
 	return _streams[sound]
 
@@ -67,7 +68,7 @@ func play(sound: String, at: Vector2 = Vector2.INF, volume_db: float = 0.0, min_
 	_next = (_next + 1) % POOL
 	player.stream = stream
 	player.volume_db = vol
-	player.pitch_scale = randf_range(0.94, 1.06)
+	player.pitch_scale = 1.0 if STINGERS.has(sound) else randf_range(0.94, 1.06)
 	player.play()
 
 
@@ -185,7 +186,7 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				play("place", at)
 			"match_end":
 				var winner: int = int(e["winner"])
-				play("victory" if winner == focus_team else "defeat")
+				play("music_victory" if winner == focus_team else "music_defeat", Vector2.INF, -2.0)
 
 
 func last_address() -> String:

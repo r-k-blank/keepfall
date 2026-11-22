@@ -11,8 +11,8 @@ const BIOME_KINDS: Dictionary = {
 	"greenvale": [Kind.OAK, Kind.OAK, Kind.BIRCH, Kind.PINE],
 	"emberwood": [Kind.OAK, Kind.BIRCH, Kind.BIRCH, Kind.OAK, Kind.DEAD],
 	"frostpeak": [Kind.PINE, Kind.PINE, Kind.PINE, Kind.DEAD],
-	"sunscar": [Kind.PALM, Kind.PALM, Kind.DEAD],
-	"gloomfen": [Kind.WILLOW, Kind.WILLOW, Kind.OAK, Kind.DEAD],
+	"sunscar": [Kind.PALM, Kind.PALM, Kind.PALM, Kind.PALM, Kind.DEAD],
+	"gloomfen": [Kind.WILLOW, Kind.WILLOW, Kind.OAK, Kind.OAK, Kind.DEAD],
 }
 
 

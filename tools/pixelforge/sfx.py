@@ -318,7 +318,7 @@ SOUNDS = {
     "place": place, "crumble": crumble, "collapse": collapse,
     "jump": jump, "land": land, "death": death, "rush": rush,
     "flag_taken": flag_taken, "flag_returned": flag_returned, "flag_captured": flag_captured,
-    "horn": horn, "click": click, "respawn": respawn, "victory": victory, "defeat": defeat,
+    "horn": horn, "click": click, "respawn": respawn,
     "tree_creak": tree_creak, "catapult": catapult, "ballista": ballista, "ram": ram,
     "machine_break": machine_break, "gather": gather, "chop": chop, "spike_hit": spike_hit,
 }

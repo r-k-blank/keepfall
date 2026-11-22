@@ -411,8 +411,8 @@ func _draw_help() -> void:
 	KFUISkin.panel(self, Rect2(cx - 116, 3, 232, size.y - 6))
 	KFPixelText.draw_big_centered(self, "HOW TO PLAY", Vector2(cx, 10), GOLD, 2, true)
 	var steps: Array = [
-		["icon_bp_tower", "1. BUILD", "90 SECONDS BEHIND A BARRIER.", "BUILDERS RAISE TOWERS, GATES, WALLS."],
-		["icon_sword", "2. SIEGE", "BREAK THEIR GATE: CHARGED SLASHES,", "BOMBS, PICKAXES. ARROWS FROM AFAR."],
+		["icon_bp_tower", "1. BUILD", "CHOP TREES, MINE IRON AND COAL.", "RAISE TOWERS, WALLS AND ENGINES."],
+		["icon_sword", "2. SIEGE", "CREW CATAPULTS AND RAMS, LIGHT KEGS,", "SMASH THE GATE WITH HEAVY SLASHES."],
 		["icon_flag_red", "3. CAPTURE", "GRAB THEIR FLAG, BRING IT TO YOURS.", "3 CAPTURES WIN. MORE KILLS BREAK TIES."],
 	]
 	var y: float = 32.0
@@ -427,10 +427,10 @@ func _draw_help() -> void:
 		y += 28.0
 	var tips: Array = [
 		"KNIGHT: HOLD ATTACK TO CHARGE, SHIELD BLOCKS ARROWS",
-		"ARCHER: HOLD, DRAG TO AIM, RELEASE. TAP = AUTO-AIM",
-		"BUILDER: PICK A BLUEPRINT, TAP THE GROUND",
-		"TEAM DOORS LET ONLY YOUR TEAM THROUGH",
-		"JUMP AGAIN AGAINST A WALL TO CLIMB",
+		"ARCHER: HOLD, AIM, RELEASE. CLIMB TREES AND HIDE",
+		"BUILDER: PICK A PLAN OR ENGINE, TAP THE GROUND",
+		"CUT A TREE AND IT FALLS ON WHOEVER STANDS THERE",
+		"USE BUTTON (R): CREW YOUR TEAM'S SIEGE ENGINES",
 	]
 	draw_rect(Rect2(cx - 104, y - 3, 208, 1), Color(GOLD, 0.35))
 	y += 2.0

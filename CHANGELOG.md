@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.6.0 — Lumea vie: păduri, mine, mașini de asediu, animații noi (22.11.2026)
+
+- **Hărți mult mai variate:**
+  - cinci biomuri (Greenvale, Emberwood, Frostpeak, Sunscar, Gloomfen), fiecare cu paleta, copacii, vremea și decorul lui;
+  - șase forme de relief (dealuri, vale, munți, platou, canion cu arc de piatră, terase) și cinci momente ale zilei;
+  - ruine în fundal, mine cu scări, grinzi și torțe, caverne cu cristale.
+- **Copaci înalți** (până la 15 blocuri, șase specii):
+  - arcașii se urcă pe trunchi și stau pe frunze; ascunși în coroană, dușmanii nu-i văd până nu trag;
+  - toate clasele pot tăia copaci; copacul se prăbușește în direcția opusă și lovește ce prinde sub el;
+  - lemnul adunat de Knight și Archer ajunge în tezaurul echipei, din care construiesc Builderii.
+- **Minereuri și obiecte noi:** cărbune, fier, cristale; zid de fier, țepi de echipă, torțe care luminează cald, butoaie cu pulbere care explodează în lanț.
+- **Mașini de asediu:** catapultă, balistă și berbec. Builderul le construiește, orice coechipier le poate lua (R pe PC, butonul cu mâna pe telefon), împinge și folosi. Se pot strica și repara. În Siege, atacatorii pornesc cu o catapultă și un berbec, iar apărătorii cu o balistă.
+- **Personaje redesenate** cu un schelet animat: alergare pe 8 cadre, aterizare, cățărare, pregătire și urmare la fiecare lovitură, pelerină și pană care se mișcă, lovit, moarte, ciocan, aruncare, împingerea mașinilor.
+- **Impact:** flash alb, pauză scurtă la lovitură, cifre de daune, praf la alergare și aterizare.
+- **Grafică:** rocă și pământ cu textură mare, frunziș stufos care se mișcă în vânt, iarbă care se apleacă, vreme (ninsoare, frunze, praf, polen, licurici), păsări, lumină caldă de torțe.
+- **Muzică nouă, compusă și sintetizată prin cod:** temă de meniu (vals), dans de construcție, marș de bătălie, fanfare de victorie și înfrângere. Instrumente: lăută, fluier, vioară, violoncel, corn, cor, tobe de război, cu ecou de sală.
+- **Interfață:** bara de unelte are două pagini, arată numele și prețul obiectului ales, iar resursele noi apar în HUD.
+- **Boții** taie copaci, urcă în copaci ca lunetiști, construiesc, împing și trag cu mașinile și le distrug pe ale inamicului.
+- **Performanță:** exploziile calculează structura o singură dată (Siege: de la 1,37 la 0,6 ms pe pas), terenul se încarcă de 4 ori mai repede.
+- **Teste:** 2091 de verificări.
+
 ## 0.5.0 — Interfață și grafică noi (20.11.2026)
 
 - **Kit de interfață desenat în Pixel Forge:**

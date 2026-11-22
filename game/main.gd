@@ -13,12 +13,13 @@ extends Node
 ##   --capture=PATH         save a screenshot after --frames=N simulation ticks, then quit
 ##   --demo=collapse|dig|build   scripted sandbox inputs for captures
 ##   --teleport=X,Y         sandbox: start at cell X,Y
+##   --crew=catapult|ballista|ram   seat the player on that engine (captures)
 ##   --screen=pause|help    open a screen at once (for captures; pause needs --match)
 
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.5.0"
+const VERSION: String = "0.6.0"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU
@@ -348,6 +349,8 @@ func _physics_process(delta: float) -> void:
 				pending_class = -1
 			intent_m.respawn_request = pending_respawn
 			pending_respawn = false
+			if _args.has("crew"):
+				_crew_demo(human, intent_m)
 			game.step(delta, intent_m)
 		State.MENU:
 			game.step(delta)
@@ -514,7 +517,7 @@ func _record_result() -> void:
 ## First-match tips, each shown once ever.
 func _tips(delta: float, focus: KFPlayerSim) -> void:
 	_tip_cooldown -= delta
-	if _tip_cooldown > 0.0 or focus == null or not focus.alive:
+	if _tip_cooldown > 0.0 or focus == null or not focus.alive or _args.has("capture") or _args.has("record"):
 		return
 	var m: KFConquest = session.mode
 	var wanted: Array = []
@@ -528,15 +531,19 @@ func _tips(delta: float, focus: KFPlayerSim) -> void:
 		KFClasses.ARCHER:
 			wanted.append(["draw", "HOLD TO DRAW, DRAG TO AIM, RELEASE TO SHOOT"])
 			wanted.append(["rope", "SPECIAL: A ROPE ARROW YOU CAN CLIMB"])
+			wanted.append(["treetop", "CLIMB A TREE AND HIDE IN THE LEAVES"])
 		KFClasses.BUILDER:
 			wanted.append(["blueprint", "PICK A BLUEPRINT, TAP THE GROUND TO RAISE IT"])
 			wanted.append(["door", "TEAM DOORS LET ONLY YOUR TEAM THROUGH"])
+			wanted.append(["page", "THE SECOND ITEM PAGE HOLDS SIEGE ENGINES"])
+			wanted.append(["mine", "MINES HIDE IRON AND COAL"])
 	if m is KFSiege:
 		wanted.push_front(["siege", "SIEGE: BREAK IN AND DESTROY THE THRONE"])
 	elif m.phase == KFConquest.Phase.WAR and not m.has_flags:
 		wanted.push_front(["duel", "DUEL: WIN 2 ROUNDS. BLOCK, THEN STRIKE"])
 	if m.phase == KFConquest.Phase.WAR and m.has_flags:
 		wanted.append(["flag", "BRING THEIR FLAG TO YOURS TO SCORE"])
+		wanted.append(["chop", "ANYONE CAN CHOP TREES: THE WOOD GOES TO BUILDERS"])
 		wanted.append(["walljump", "JUMP AGAIN AGAINST A WALL TO CLIMB HIGHER"])
 	for tip: Array in wanted:
 		if not profile.tips_seen.has(tip[0]):
@@ -569,6 +576,8 @@ func _bench_frame(delta: float) -> void:
 func _music_for_state() -> String:
 	if (state == State.MATCH or state == State.CLIENT) and session.mode != null:
 		match session.mode.phase:
+			KFConquest.Phase.BUILD:
+				return "music_build"
 			KFConquest.Phase.WAR:
 				return "music_battle"
 			KFConquest.Phase.ENDED:
@@ -598,6 +607,22 @@ func _notification(what: int) -> void:
 
 
 ## Scripted inputs for automated captures; never active in normal play.
+## --crew=KIND: seat the human on the first own engine of that kind and wind it
+## up (captures of siege engines at work).
+func _crew_demo(human: KFPlayerSim, it: KFIntent) -> void:
+	var kind: int = maxi(0, KFMachine.NAMES.find(String(_args["crew"])))
+	for m: KFMachine in session.machines:
+		if m.team != human.team or m.kind != kind:
+			continue
+		if session.tick == 10:
+			human.pos = m.pos
+		it.interact = session.tick == 12
+		it.use_held = session.tick > 20 and fmod(session.tick, 160.0) < 150.0
+		it.aim = Vector2(1.0, -0.85).normalized()
+		it.move = Vector2.ZERO
+		return
+
+
 func _run_demo(intent: KFIntent) -> void:
 	var demo: String = String(_args.get("demo", ""))
 	var ground: int = floori(session.spawn.y / KFBlocks.TILE)

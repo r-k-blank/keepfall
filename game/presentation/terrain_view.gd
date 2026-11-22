@@ -37,6 +37,9 @@ var crack_layer: TileMapLayer
 var deco_layer: TileMapLayer
 var foliage_layer: TileMapLayer
 var _foliage_material: ShaderMaterial
+var _atlas: TileSetAtlasSource
+
+static var _tilesets: Dictionary = {}
 
 
 ## File suffix of a biome's generated art ("" for Greenvale).
@@ -55,14 +58,36 @@ func setup(grid: KFWorldGrid, biome: String = "greenvale") -> void:
 	world = grid
 	terrain_texture = load_art("terrain", biome)
 	foliage_texture = load_art("foliage", biome)
+	var tileset: TileSet = _tileset(biome)
+	_atlas = tileset.get_source(SOURCE_TERRAIN) as TileSetAtlasSource
+	back_layer = _layer(tileset, -2)
+	deco_layer = _layer(tileset, -1)
+	var sway: ShaderMaterial = ShaderMaterial.new()
+	sway.shader = load(SWAY_SHADER)
+	deco_layer.material = sway
+	block_layer = _layer(tileset, 0)
+	crack_layer = _layer(tileset, 1)
+	_setup_foliage()
+	for y: int in world.height:
+		for x: int in world.width:
+			var wall: int = world.get_wall(x, y)
+			# walls behind solid rock are never seen: filled in when dug free
+			if wall != KFBlocks.Wall.NONE and not KFBlocks.is_natural(world.get_block(x, y)):
+				_set_tile(back_layer, Vector2i(x, y), _wall_coords(x, y, wall))
+			_update_block(x, y)
+			_update_deco(x, y)
+
+
+## Tile sets are kept per biome: building one is the slowest part of loading a
+## match. Terrain tiles are created on first use (the atlas holds thousands).
+func _tileset(biome: String) -> TileSet:
+	if _tilesets.has(biome):
+		return _tilesets[biome]
 	var tileset: TileSet = TileSet.new()
 	tileset.tile_size = Vector2i(KFBlocks.TILE, KFBlocks.TILE)
 	var atlas: TileSetAtlasSource = TileSetAtlasSource.new()
 	atlas.texture = terrain_texture
 	atlas.texture_region_size = Vector2i(KFBlocks.TILE, KFBlocks.TILE)
-	for row: int in terrain_texture.get_height() / KFBlocks.TILE:
-		for col: int in 16:
-			atlas.create_tile(Vector2i(col, row))
 	tileset.add_source(atlas, SOURCE_TERRAIN)
 	var cracks: TileSetAtlasSource = TileSetAtlasSource.new()
 	cracks.texture = load(CRACKS_PATH)
@@ -76,21 +101,14 @@ func setup(grid: KFWorldGrid, biome: String = "greenvale") -> void:
 	for i: int in DECO_COUNT:
 		deco.create_tile(Vector2i(i, 0))
 	tileset.add_source(deco, SOURCE_DECO)
-	back_layer = _layer(tileset, -2)
-	deco_layer = _layer(tileset, -1)
-	var sway: ShaderMaterial = ShaderMaterial.new()
-	sway.shader = load(SWAY_SHADER)
-	deco_layer.material = sway
-	block_layer = _layer(tileset, 0)
-	crack_layer = _layer(tileset, 1)
-	_setup_foliage()
-	for y: int in world.height:
-		for x: int in world.width:
-			var wall: int = world.get_wall(x, y)
-			if wall != KFBlocks.Wall.NONE:
-				back_layer.set_cell(Vector2i(x, y), SOURCE_TERRAIN, _wall_coords(x, y, wall))
-			_update_block(x, y)
-			_update_deco(x, y)
+	_tilesets[biome] = tileset
+	return tileset
+
+
+func _set_tile(layer: TileMapLayer, cell: Vector2i, coords: Vector2i) -> void:
+	if not _atlas.has_tile(coords):
+		_atlas.create_tile(coords)
+	layer.set_cell(cell, SOURCE_TERRAIN, coords)
 
 
 ## Leaf clusters are 16x16 and centred on their cell, so neighbours overlap
@@ -148,11 +166,14 @@ func _update_block(x: int, y: int) -> void:
 	var cell: Vector2i = Vector2i(x, y)
 	var id: int = world.get_block(x, y)
 	if id == KFBlocks.AIR:
+		var wall: int = world.get_wall(x, y)
+		if wall != KFBlocks.Wall.NONE and back_layer.get_cell_source_id(cell) < 0:
+			_set_tile(back_layer, cell, _wall_coords(x, y, wall))
 		block_layer.erase_cell(cell)
 		crack_layer.erase_cell(cell)
 		foliage_layer.erase_cell(cell)
 		return
-	block_layer.set_cell(cell, SOURCE_TERRAIN, atlas_coords(world, x, y, id))
+	_set_tile(block_layer, cell, atlas_coords(world, x, y, id))
 	if id == KFBlocks.LEAVES:
 		foliage_layer.set_cell(cell, 0, foliage_coords(world, x, y))
 	else:

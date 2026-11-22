@@ -4,7 +4,7 @@ Joc de asediu medieval 2D pentru telefon: construiești un castel bloc cu bloc, 
 
 **Planul complet:** [docs/PLAN_TOTAL_DEZVOLTARE.md](docs/PLAN_TOTAL_DEZVOLTARE.md). **Ce s-a schimbat:** [CHANGELOG.md](CHANGELOG.md).
 
-## Starea actuală: versiunea 0.5.0
+## Starea actuală: versiunea 0.6.0
 
 Trei moduri contra boților, pe care le alegi din meniu înainte de PLAY: **Conquest 3v3** (steaguri), **Siege** (distrugi Tronul unui castel gata construit) și **Duel 1v1** (doi Knight, 3 runde). În Conquest, tu și doi boți joci contra trei boți. Se poate juca și **cu prietenii în rețeaua locală**: unul apasă HOST LAN, ceilalți JOIN LAN, iar fiecare preia locul unui bot. Există sunet și muzică, nivel, titluri și misiuni zilnice.
 
@@ -18,6 +18,11 @@ Trei moduri contra boților, pe care le alegi din meniu înainte de PLAY: **Conq
 | **Builder** | 3 inimi | Târnăcop, blocuri, uși de echipă, planuri (turn, poartă, zid) | Ciocan (repară) | Scaffold: pod temporar de 5 blocuri |
 
 Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 blocuri), integritate structurală și turnuri care se prăbușesc.
+
+- **Copacii:** oricine îi poate tăia și cad peste ce e sub ei. Arcașii se urcă în ei și se ascund în frunze. Lemnul tăiat de Knight și Archer ajunge la Builderii echipei.
+- **Minele:** scările de sub capacele de scânduri duc la fier, cărbune, aur și cristale.
+- **Mașinile de asediu** (pagina a doua din bara Builderului): catapultă (40 lemn, 8 fier), balistă (25 lemn, 6 fier), berbec (35 lemn, 4 fier). Orice coechipier le folosește.
+- **Obiecte:** zid de fier, țepi, torțe, butoaie cu pulbere.
 
 ## Cum încerci
 
@@ -35,7 +40,8 @@ Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 bl
   | Acțiune principală (ochire cu mouse-ul) | Click stânga |
   | Acțiune secundară | Click dreapta |
   | Abilitatea specială | E sau Q |
-  | Unelte | 1–9 sau rotița |
+  | Unelte | 1–8 sau rotița; Tab schimbă pagina |
+  | Mașini de asediu | R urcă sau coboară; ții click ca să încarci, ochești cu mouse-ul, dai drumul |
   | Pauză | Esc |
 
 ## Pentru dezvoltare
@@ -46,6 +52,7 @@ Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 bl
 | `Server.cmd` | Server dedicat fără ecran: meciuri continue la care se intră cu JOIN LAN sau JOIN IP (port UDP 24750) |
 | `Lab.cmd --matches=10` | Laboratorul de simulare: meciuri bot contra bot, echilibru pe clase, boți blocați, cost pe tick (`--strict` pentru CI) |
 | `python tools/pixelforge/build.py` | Regenerează toată arta, sunetele și muzica în `game/assets/generated/` |
+| `python tools/pixelforge/eleven.py status` | Opțional: verifică cheia ElevenLabs din `.env` (fișier local, exclus din git) |
 | `tools\build_android.cmd` | Artă → import → teste → APK semnat de depanare |
 | `Godot_console --path . -- --spectate --capture=x.png --frames=3000` | Captură automată. Opțiuni: `--match --class=archer`, `--siege`, `--duel`, `--sandbox`, `--demo=collapse`, `--touch-ui`, `--seed=`, `--screen=pause` sau `--screen=help` |
 
