@@ -7,3 +7,5 @@ builds/
 *.jks
 export_credentials.cfg
 __pycache__/
+.env
+.env.*

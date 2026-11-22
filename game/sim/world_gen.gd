@@ -4,7 +4,7 @@ extends RefCounted
 ## two demo structures near the spawn. Uses its own hash and RNG so the same
 ## seed and VERSION produce the same map on every engine version and device.
 
-const VERSION: int = 1
+const VERSION: int = 2
 const WIDTH: int = 200
 const HEIGHT: int = 64
 const SPAWN_X: int = 40
@@ -133,37 +133,31 @@ static func _carve_caves(world: KFWorldGrid, rng: Rng, heights: PackedInt32Array
 
 
 static func _place_ore(world: KFWorldGrid, rng: Rng) -> void:
-	for vein: int in 16:
+	var ores: Array[int] = [KFBlocks.GOLD_ORE, KFBlocks.COAL_ORE, KFBlocks.IRON_ORE, KFBlocks.COAL_ORE, KFBlocks.CRYSTAL]
+	for vein: int in 30:
 		var x: int = rng.range_i(4, WIDTH - 5)
 		var y: int = rng.range_i(30, HEIGHT - 4)
 		for k: int in rng.range_i(2, 5):
 			var cx: int = x + rng.range_i(-1, 1)
 			var cy: int = y + rng.range_i(-1, 1)
 			if world.get_block(cx, cy) == KFBlocks.STONE:
-				world.cells[cy * WIDTH + cx] = KFBlocks.GOLD_ORE
+				world.cells[cy * WIDTH + cx] = ores[vein % ores.size()]
 
 
 static func _place_trees(world: KFWorldGrid, rng: Rng, heights: PackedInt32Array) -> void:
 	var x: int = 6
 	while x < WIDTH - 6:
 		var flat: bool = heights[x - 1] == heights[x] and heights[x + 1] == heights[x]
-		var near_structures: bool = x >= 48 and x <= 70
-		var near_spawn: bool = absi(x - SPAWN_X) < 4
+		var near_structures: bool = x >= 45 and x <= 73
+		var near_spawn: bool = absi(x - SPAWN_X) < 8
 		if flat and not near_structures and not near_spawn:
 			var ground: int = heights[x]
-			var trunk_h: int = rng.range_i(4, 6)
-			var top: int = ground - trunk_h
-			for y: int in range(top, ground):
-				world.cells[y * WIDTH + x] = KFBlocks.TRUNK
-			for dy: int in range(-3, 1):
-				for dx: int in range(-2, 3):
-					if absi(dx) == 2 and (dy == -3 or dy == 0):
-						continue
-					var cx: int = x + dx
-					var cy: int = top + dy
-					if world.get_block(cx, cy) == KFBlocks.AIR and cy >= 0:
-						world.cells[cy * WIDTH + cx] = KFBlocks.LEAVES
-			x += rng.range_i(7, 13)
+			for c: Vector3i in KFTreeGen.build(KFTreeGen.kind_for("greenvale", rng), rng, ground - 6):
+				var cx: int = x + c.x
+				var cy: int = ground + c.y
+				if cy >= 1 and world.in_bounds(cx, cy) and (c.z == KFBlocks.TRUNK or world.get_block(cx, cy) == KFBlocks.AIR):
+					world.cells[cy * WIDTH + cx] = c.z
+			x += rng.range_i(8, 13)
 		else:
 			x += 1
 

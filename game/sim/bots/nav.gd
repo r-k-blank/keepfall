@@ -25,6 +25,7 @@ const F_LADDER: int = 4      ## one-way at its top rung
 const F_OWNDOOR: int = 8     ## own team's door: one-way at its top
 const F_CLIMB: int = 16      ## ladder or rope
 const F_BREAK: int = 32      ## this bot may break it
+const F_HAZARD: int = 64     ## enemy spikes: walkable, but better avoided
 
 var world: KFWorldGrid
 var team: int = 0
@@ -39,7 +40,7 @@ var _w: int = 0
 var _hgt: int = 0
 
 
-func setup(grid: KFWorldGrid, for_team: int, can_break: String) -> void:
+func setup(grid: KFWorldGrid, for_team: int, can_break: String, tree_climber: bool = false) -> void:
 	world = grid
 	team = for_team
 	breaks = can_break
@@ -49,14 +50,17 @@ func setup(grid: KFWorldGrid, for_team: int, can_break: String) -> void:
 		var f: int = 0
 		if KFBlocks.blocks_team(id, team):
 			f |= F_BLOCK
-		if id == KFBlocks.PLATFORM or id == KFBlocks.SCAFFOLD:
+		if id == KFBlocks.PLATFORM or id == KFBlocks.SCAFFOLD or (tree_climber and id == KFBlocks.LEAVES):
 			f |= F_ONEWAY
 		if id == KFBlocks.LADDER:
 			f |= F_LADDER
 		if KFBlocks.door_team(id) == team:
 			f |= F_OWNDOOR
-		if KFBlocks.is_climbable(id):
+		if KFBlocks.climbable_by(id, tree_climber):
 			f |= F_CLIMB
+		var spikes: int = KFBlocks.spike_team(id)
+		if spikes >= 0 and spikes != team:
+			f |= F_HAZARD
 		if can_break_block(id):
 			f |= F_BREAK
 		_flags[id] = f
@@ -200,7 +204,7 @@ func neighbors(x: int, y: int) -> Array:
 	for dx: int in DIRS:
 		var nx: int = x + dx
 		if standable(nx, y):
-			out.append([nx, y, Move.WALK, 1.0])
+			out.append([nx, y, Move.WALK, 1.0 if _flags[_id(nx, y)] & F_HAZARD == 0 else 7.0])
 		elif grounded and head1 and standable(nx, y - 1):
 			out.append([nx, y - 1, Move.WALK, 1.4])
 		elif grounded and head2 and standable(nx, y - 2):

@@ -32,6 +32,8 @@ const ROPE_LENGTH: int = 12
 const ROPE_LIFE: float = 15.0
 const SCAFFOLD_LENGTH: int = 5
 const SCAFFOLD_LIFE: float = 20.0
+## Damage to a tree trunk by attack kind: every class can chop.
+const CHOP: Dictionary = {Attack.SLASH: 1, Attack.POWER: 3, Attack.SPIN: 2, Attack.STAB: 1, Attack.PICK: 1}
 const REPAIR_INTERVAL: float = 0.3
 
 ## hit: seconds until the blow lands; dur: total length; reach/height: box in
@@ -146,7 +148,7 @@ static func nearest_visible_enemy(s: KFSession, p: KFPlayerSim, max_range: float
 	var best: KFPlayerSim = null
 	var best_d: float = max_range
 	for o: KFPlayerSim in s.players:
-		if o == p or not o.alive or o.team == p.team:
+		if o == p or not o.alive or o.team == p.team or s.hidden_from(p, o):
 			continue
 		var d: float = p.chest().distance_to(o.chest())
 		if d < best_d and line_of_sight(s.world, p.chest(), o.chest(), p.team):
@@ -291,16 +293,22 @@ static func _melee(s: KFSession, p: KFPlayerSim, spec: Dictionary) -> void:
 			if result == Hit.BLOCKED and p.attack == Attack.SLASH:
 				p.stun = 0.12
 				p.vel.x = -dir * 60.0
-	var block_damage: int = int(spec["block"])
-	if block_damage <= 0:
-		return
 	var sides: Array[int] = [p.facing]
 	if both:
 		sides = [-1, 1]
 	for side: int in sides:
+		var trunk: Vector2i = _trunk_in_reach(s, p, side, reach)
+		if trunk.x >= 0:
+			s.damage_block(trunk, int(CHOP.get(p.attack, 0)), p)
+	var block_damage: int = int(spec["block"])
+	if block_damage <= 0:
+		return
+	for side: int in sides:
 		var cell: Vector2i = _first_block_in_reach(s, p, side, reach)
 		var id: int = s.world.get_block(cell.x, cell.y)
 		var siege_target: bool = id == KFBlocks.THRONE
+		if id == KFBlocks.TRUNK:
+			continue
 		if (KFBlocks.is_wooden(id) or siege_target) and KFBlocks.is_breakable(id) and KFBlocks.door_team(id) != p.team:
 			s.damage_block(cell, block_damage, p)
 
@@ -314,6 +322,18 @@ static func _first_block_in_reach(s: KFSession, p: KFPlayerSim, side: int, reach
 			if s.world.get_block(cell.x, cell.y) != KFBlocks.AIR:
 				return cell
 		d += 4.0
+	return Vector2i(-1, -1)
+
+
+## The trunk to chop: at knee or chest height, up to `reach` px ahead.
+static func _trunk_in_reach(s: KFSession, p: KFPlayerSim, side: int, reach: float) -> Vector2i:
+	var d: float = 0.0
+	while d <= reach:
+		for h: float in [4.0, 12.0]:
+			var cell: Vector2i = KFWorldGrid.cell_at(Vector2(p.pos.x + side * d, p.pos.y - h))
+			if s.world.get_block(cell.x, cell.y) == KFBlocks.TRUNK:
+				return cell
+		d += 3.0
 	return Vector2i(-1, -1)
 
 
@@ -359,13 +379,18 @@ static func _shoot_arrow(s: KFSession, p: KFPlayerSim, kind: int, speed: float, 
 	p.facing = 1 if dir.x >= 0.0 else -1
 	s.spawn_projectile(kind, p, p.chest() + dir * 4.0, dir * speed, damage)
 	p.aim_manual = false
+	p.reveal_timer = KFSession.REVEAL_TIME
 	p.action_serial += 1
 
 
 static func explode(s: KFSession, b: KFProjectile) -> void:
-	var center: Vector2 = b.pos
-	var owner: KFPlayerSim = s.player_by_id(b.owner_id)
-	var r: float = BOMB_RADIUS
+	explode_at(s, b.pos, s.player_by_id(b.owner_id), BOMB_RADIUS, BOMB_BLOCK_DAMAGE, BOMB_PLAYER_DAMAGE, BOMB_KNOCK)
+
+
+## A blast: wrecks buildings and trees and hurts everyone near (allies of the
+## owner excepted). Kegs caught in it go off a moment later.
+static func explode_at(s: KFSession, center: Vector2, owner: KFPlayerSim, r: float, block_damage: int,
+		player_damage: int, knock: float) -> void:
 	var c0: Vector2i = KFWorldGrid.cell_at(center - Vector2(r, r))
 	var c1: Vector2i = KFWorldGrid.cell_at(center + Vector2(r, r))
 	for y: int in range(c0.y, c1.y + 1):
@@ -377,16 +402,19 @@ static func explode(s: KFSession, b: KFProjectile) -> void:
 			# Bombs are siege weapons: they wreck buildings and trees, never the
 			# earth, so sieges cannot dig craters nobody can climb out of.
 			if KFBlocks.is_breakable(id) and not KFBlocks.is_natural(id):
-				s.damage_block(cell, BOMB_BLOCK_DAMAGE, owner)
+				if id == KFBlocks.KEG:
+					s.light_keg(cell, owner, 0.25)
+				else:
+					s.damage_block(cell, block_damage, owner)
 	for o: KFPlayerSim in s.players:
 		if not o.alive:
 			continue
 		var d: float = o.chest().distance_to(center)
 		if d > r + 6.0:
 			continue
-		var amount: int = maxi(2, roundi(BOMB_PLAYER_DAMAGE * (1.0 - d / (r + 6.0))))
+		var amount: int = maxi(2, roundi(player_damage * (1.0 - d / (r + 6.0))))
 		if o == owner:
 			amount = maxi(1, amount / 2)
 		var dir: Vector2 = (o.chest() - center).normalized() if d > 0.5 else Vector2(0.0, -1.0)
-		s.hit_player(o, amount, owner, dir, BOMB_KNOCK, false)
+		s.hit_player(o, amount, owner, dir, knock, false)
 	s.events.append({"type": "explosion", "pos": center, "radius": r})

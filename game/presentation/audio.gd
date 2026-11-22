@@ -8,7 +8,8 @@ const DIR: String = "res://game/assets/generated/audio/"
 const POOL: int = 14
 const HEAR_RANGE: float = 380.0
 const SETTINGS_PATH: String = "user://settings.cfg"
-const STONY: Array[int] = [KFBlocks.STONE, KFBlocks.STONE_BLOCK, KFBlocks.GOLD_ORE, KFBlocks.BEDROCK, KFBlocks.KEYSTONE]
+const STONY: Array[int] = [KFBlocks.STONE, KFBlocks.STONE_BLOCK, KFBlocks.GOLD_ORE, KFBlocks.BEDROCK, KFBlocks.KEYSTONE,
+	KFBlocks.COAL_ORE, KFBlocks.IRON_ORE, KFBlocks.CRYSTAL, KFBlocks.IRON_BLOCK]
 
 var sound_on: bool = true
 var music_on: bool = true
@@ -143,6 +144,12 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				play("place", at, -3.0, 0.04)
 			"broken":
 				play("crumble", at, -4.0, 0.06)
+			"tree_felled":
+				play("tree_creak", at)
+			"tree_landed":
+				play("collapse", at, 1.0)
+			"keg_lit":
+				play("fuse", at, 2.0)
 			"chunk_shattered":
 				var chunk: KFFallingChunk = e["chunk"]
 				play("collapse", chunk.world_rect().get_center(), 2.0, 0.2)

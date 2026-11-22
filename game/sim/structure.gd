@@ -151,9 +151,12 @@ func _solve(component: Array[Vector2i]) -> Array:
 	return _group(lost)
 
 
-## Ladders hang on structures but never hold them up.
+## Ladders, torches, spikes and kegs hang on structures but never hold them up
+## (a ladder may carry the next ladder).
 static func _transfers(from_block: int, to_block: int) -> bool:
-	return from_block != KFBlocks.LADDER or to_block == KFBlocks.LADDER
+	if KFBlocks.is_bearing(from_block):
+		return true
+	return from_block == KFBlocks.LADDER and to_block == KFBlocks.LADDER
 
 
 static func _group(cells: Dictionary) -> Array:

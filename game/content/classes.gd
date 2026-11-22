@@ -13,7 +13,7 @@ const SPEED: PackedFloat32Array = [1.0, 1.05, 1.0]
 const SPECIAL_COOLDOWN: PackedFloat32Array = [12.0, 15.0, 20.0]
 const SPECIAL_NAMES: PackedStringArray = ["SHIELD RUSH", "ROPE ARROW", "SCAFFOLD"]
 ## Resources a Builder is topped up to on every (re)spawn in a match.
-const BUILDER_KIT: Dictionary = {"wood": 150, "stone": 100}
+const BUILDER_KIT: Dictionary = {"wood": 150, "stone": 100, "iron": 10, "coal": 6}
 const KNIGHT_BOMBS: int = 1
 
 

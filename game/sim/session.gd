@@ -18,6 +18,16 @@ const MAX_QUEUE: int = 48
 const PICK_DAMAGE: int = 1
 const SANDBOX_RESPAWN: float = 3.0
 const MAX_PROJECTILES: int = 60
+## A felled tree topples for this long, then strikes everyone in its lane.
+const TREE_FALL_TIME: float = 0.9
+const KEG_FUSE: float = 1.3
+const KEG_RADIUS: float = 38.0
+const KEG_BLOCK_DAMAGE: int = 10
+const KEG_PLAYER_DAMAGE: int = 9
+const SPIKE_INTERVAL: float = 0.7
+## Archers in the leaves are invisible to enemies farther than this.
+const HIDE_RANGE: float = 34.0
+const REVEAL_TIME: float = 1.5
 
 var world: KFWorldGrid
 var structure: KFStructure
@@ -26,10 +36,16 @@ var players: Array[KFPlayerSim] = []
 var chunks: Array[KFFallingChunk] = []
 var projectiles: Array[KFProjectile] = []
 var temp_blocks: Array[Dictionary] = []
+## Supplies shared by each team (see KFPlayerSim.stash).
+var team_stash: Array[Dictionary] = [{}, {}]
+var falling_trees: Array[Dictionary] = []
+var lit_kegs: Array[Dictionary] = []
 var events: Array[Dictionary] = []
 var spawn: Vector2 = Vector2.ZERO
 var seed_text: String = ""
 var biome: String = "greenvale"
+## Time of day, visual only (KFMapGen.SKIES).
+var sky: String = "day"
 var tick: int = 0
 var last_dt: float = 1.0 / 30.0
 ## Path searches bots may still run this tick (refilled by KFMatch each tick).
@@ -59,6 +75,7 @@ func setup_siege(seed_value: String, settings: Dictionary = {}) -> void:
 	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
 	seed_text = meta["seed"]
 	biome = String(meta.get("biome", "greenvale"))
+	sky = String(meta.get("sky", "day"))
 	_setup_structure()
 	mode = KFSiege.new()
 	mode.setup(self, meta, settings)
@@ -71,6 +88,7 @@ func setup_duel(seed_value: String, settings: Dictionary = {}) -> void:
 	var meta: Dictionary = KFMapGen.duel(world, seed_value)
 	seed_text = meta["seed"]
 	biome = String(meta.get("biome", "greenvale"))
+	sky = String(meta.get("sky", "day"))
 	_setup_structure()
 	mode = KFDuel.new()
 	mode.setup(self, meta, settings)
@@ -82,6 +100,7 @@ func setup_conquest(seed_value: String, settings: Dictionary = {}) -> void:
 	var meta: Dictionary = KFMapGen.conquest(world, seed_value)
 	seed_text = meta["seed"]
 	biome = String(meta.get("biome", "greenvale"))
+	sky = String(meta.get("sky", "day"))
 	_setup_structure()
 	mode = KFConquest.new()
 	mode.setup(self, meta, settings)
@@ -108,6 +127,7 @@ func add_player(team: int, cls: int, player_name: String, bot: bool) -> KFPlayer
 	p.team = team
 	p.name = player_name
 	p.is_bot = bot
+	p.stash = team_stash[clampi(team, 0, 1)]
 	p.spawn_as(cls, spawn)
 	players.append(p)
 	return p
@@ -151,6 +171,9 @@ func step(dt: float, intents: Array[KFIntent]) -> void:
 		p.step_motion(intent, dt, world)
 		if mode != null:
 			mode.constrain(p)
+		_step_spikes(p)
+		if not p.alive:
+			continue
 		KFCombat.step_player(self, p, intent, dt)
 		if p.cls == KFClasses.BUILDER:
 			_step_tool(p, intent)
@@ -162,6 +185,8 @@ func step(dt: float, intents: Array[KFIntent]) -> void:
 	_step_projectiles(dt)
 	_step_chunks(dt)
 	_step_temp_blocks(dt)
+	_step_falling_trees(dt)
+	_step_kegs(dt)
 	if mode != null:
 		mode.step(dt)
 
@@ -188,6 +213,7 @@ func hit_player(target: KFPlayerSim, amount: int, attacker: KFPlayerSim, dir: Ve
 		return KFCombat.Hit.BLOCKED
 	target.health -= amount
 	target.hurt_flash = 0.2
+	target.reveal_timer = REVEAL_TIME
 	target.charging = false
 	target.charge = 0.0
 	target.attack = KFCombat.Attack.NONE
@@ -245,8 +271,92 @@ func damage_block(cell: Vector2i, amount: int, by: KFPlayerSim) -> void:
 	if not KFBlocks.is_breakable(block) or not world.in_bounds(cell.x, cell.y):
 		return
 	events.append({"type": "dig_hit", "cell": cell, "block": block})
+	if block == KFBlocks.KEG:
+		light_keg(cell, by)
+		return
 	if world.add_damage(cell.x, cell.y, amount):
 		remove_block(cell, by)
+
+
+## An Archer sitting in the leaves is hidden from enemies who are not close,
+## until they shoot, draw or get hurt.
+func hidden_from(viewer: KFPlayerSim, o: KFPlayerSim) -> bool:
+	if o.cls != KFClasses.ARCHER or o.reveal_timer > 0.0 or o.charging:
+		return false
+	var c: Vector2i = KFWorldGrid.cell_at(o.chest())
+	if world.get_block(c.x, c.y) != KFBlocks.LEAVES:
+		return false
+	return viewer.chest().distance_to(o.chest()) > HIDE_RANGE
+
+
+# ------------------------------------------------------------------ hazards
+## Enemy spikes slow and hurt whoever walks on them, more after a fall. They
+## wear out with use.
+func _step_spikes(p: KFPlayerSim) -> void:
+	if not p.in_spikes or p.spike_timer > 0.0 or (mode != null and not mode.combat_allowed()):
+		return
+	p.spike_timer = SPIKE_INTERVAL
+	var amount: int = 1 + (2 if p.pending_fall_damage > 0 else 0)
+	if hit_player(p, amount, null, Vector2.ZERO, 0.0, false) == KFCombat.Hit.NONE:
+		return
+	var cell: Vector2i = p.spike_cell(world)
+	if KFBlocks.spike_team(world.get_block(cell.x, cell.y)) >= 0:
+		events.append({"type": "dig_hit", "cell": cell, "block": world.get_block(cell.x, cell.y)})
+		if world.add_damage(cell.x, cell.y, 1):
+			remove_block(cell, null)
+
+
+func light_keg(cell: Vector2i, by: KFPlayerSim, fuse: float = KEG_FUSE) -> void:
+	for k: Dictionary in lit_kegs:
+		if k["cell"] == cell:
+			k["t"] = minf(float(k["t"]), fuse)
+			return
+	lit_kegs.append({"cell": cell, "t": fuse, "by": by.id if by != null else -1})
+	events.append({"type": "keg_lit", "cell": cell})
+
+
+func _step_kegs(dt: float) -> void:
+	if lit_kegs.is_empty():
+		return
+	var due: Array[Dictionary] = []
+	var waiting: Array[Dictionary] = []
+	for k: Dictionary in lit_kegs:
+		var cell: Vector2i = k["cell"]
+		if world.get_block(cell.x, cell.y) != KFBlocks.KEG:
+			continue
+		k["t"] = float(k["t"]) - dt
+		if float(k["t"]) <= 0.0:
+			due.append(k)
+		else:
+			waiting.append(k)
+	lit_kegs = waiting
+	for k: Dictionary in due:
+		var cell: Vector2i = k["cell"]
+		remove_block(cell, null)
+		KFCombat.explode_at(self, KFWorldGrid.cell_center(cell), player_by_id(int(k["by"])), KEG_RADIUS,
+			KEG_BLOCK_DAMAGE, KEG_PLAYER_DAMAGE, KFCombat.BOMB_KNOCK * 1.3)
+
+
+func _step_falling_trees(dt: float) -> void:
+	if falling_trees.is_empty():
+		return
+	var remaining: Array[Dictionary] = []
+	for tree: Dictionary in falling_trees:
+		tree["t"] = float(tree["t"]) + dt
+		if float(tree["t"]) < TREE_FALL_TIME:
+			remaining.append(tree)
+			continue
+		var base: Vector2i = tree["cell"]
+		var dir: float = float(tree["dir"])
+		var length: float = float(tree["height"]) * KFBlocks.TILE
+		var foot: Vector2 = KFWorldGrid.cell_center(base)
+		var lane: Rect2 = Rect2(minf(foot.x, foot.x + dir * length), foot.y - 20.0, length, 30.0)
+		var by: KFPlayerSim = player_by_id(int(tree["by"]))
+		for o: KFPlayerSim in players:
+			if o.alive and o != by and lane.intersects(o.rect()):
+				hit_player(o, clampi(1 + int(tree["height"]) / 3, 2, 6), by, Vector2(dir, -0.2), 150.0, false)
+		events.append({"type": "tree_landed", "pos": foot + Vector2(dir * length * 0.5, 4.0), "length": length, "dir": dir})
+	falling_trees = remaining
 
 
 # ------------------------------------------------------------------ projectiles
@@ -616,21 +726,63 @@ func _step_tool(player: KFPlayerSim, intent: KFIntent) -> void:
 			player.swing_timer = SWING_TIME * 0.6
 
 
+## Everything above the cut comes down: the trunk and its own leaves topple
+## away from whoever cut it and strike the ground a moment later.
 func _fell_tree(cut: Vector2i, by: KFPlayerSim) -> void:
-	var top: int = cut.y
+	var cells: Array[Vector3i] = [Vector3i(0, 0, KFBlocks.TRUNK)]
+	var seeds: Array[Vector2i] = [cut]
 	var y: int = cut.y - 1
 	while world.get_block(cut.x, y) == KFBlocks.TRUNK:
-		top = y
 		if by != null:
 			by.earn(KFBlocks.drop(KFBlocks.TRUNK))
 		world.set_block(cut.x, y, KFBlocks.AIR)
-		events.append({"type": "broken", "cell": Vector2i(cut.x, y), "block": KFBlocks.TRUNK})
+		cells.append(Vector3i(0, y - cut.y, KFBlocks.TRUNK))
+		seeds.append(Vector2i(cut.x, y))
 		y -= 1
-	for yy: int in range(top - 4, top + 2):
-		for xx: int in range(cut.x - 3, cut.x + 4):
-			if world.get_block(xx, yy) == KFBlocks.LEAVES:
-				world.set_block(xx, yy, KFBlocks.AIR)
-				events.append({"type": "broken", "cell": Vector2i(xx, yy), "block": KFBlocks.LEAVES})
+	var height: int = cells.size()
+	for leaf: Vector2i in _own_leaves(seeds, cut.x):
+		world.set_block(leaf.x, leaf.y, KFBlocks.AIR)
+		cells.append(Vector3i(leaf.x - cut.x, leaf.y - cut.y, KFBlocks.LEAVES))
+	if height < 2:
+		for c: Vector3i in cells:
+			if c.z == KFBlocks.LEAVES:
+				events.append({"type": "broken", "cell": cut + Vector2i(c.x, c.y), "block": KFBlocks.LEAVES})
+		return
+	var dir: int = 1 if cut.x % 2 == 0 else -1
+	if by != null:
+		dir = 1 if KFWorldGrid.cell_center(cut).x >= by.pos.x else -1
+	falling_trees.append({"cell": cut, "height": height, "dir": dir, "t": 0.0, "by": by.id if by != null else -1})
+	events.append({"type": "tree_felled", "cell": cut, "cells": cells, "dir": dir})
+
+
+## Leaves connected to a trunk that are not closer to another tree's trunk.
+func _own_leaves(seeds: Array[Vector2i], trunk_x: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var seen: Dictionary = {}
+	var stack: Array[Vector2i] = seeds.duplicate()
+	while not stack.is_empty():
+		var c: Vector2i = stack.pop_back()
+		for d: Vector2i in KFStructure.NEIGHBORS:
+			var n: Vector2i = c + d
+			if seen.has(n) or absi(n.x - trunk_x) > 6 or world.get_block(n.x, n.y) != KFBlocks.LEAVES:
+				continue
+			seen[n] = true
+			if _other_trunk_closer(n, trunk_x):
+				continue
+			out.append(n)
+			stack.append(n)
+	return out
+
+
+func _other_trunk_closer(leaf: Vector2i, trunk_x: int) -> bool:
+	var reach: int = absi(leaf.x - trunk_x)
+	for x: int in range(leaf.x - reach + 1, leaf.x + reach):
+		if x == trunk_x:
+			continue
+		for y: int in range(leaf.y, leaf.y + 9):
+			if world.get_block(x, y) == KFBlocks.TRUNK:
+				return true
+	return false
 
 
 func _spawn_chunk(cells: Array, cause: int) -> void:

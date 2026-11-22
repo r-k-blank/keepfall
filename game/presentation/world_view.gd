@@ -18,6 +18,7 @@ var light: KFLightMap
 var light_view: KFLightView
 var camera: KFGameCamera
 var props: KFPropsView
+var ambient: KFAmbientView
 var characters: Array[KFCharacterView] = []
 ## Player the camera follows (the human, or a bot when spectating).
 var focus_id: int = 0
@@ -43,7 +44,7 @@ func setup(source: KFSession, focus: int) -> void:
 	background = KFBackgroundView.new()
 	add_child(background)
 	var ground_y: float = session.spawn.y
-	background.setup(ground_y, session.biome)
+	background.setup(ground_y, session.biome, session.sky)
 	terrain = KFTerrainView.new()
 	add_child(terrain)
 	terrain.setup(session.world, session.biome)
@@ -62,7 +63,10 @@ func setup(source: KFSession, focus: int) -> void:
 	light.setup(session.world)
 	light_view = KFLightView.new()
 	add_child(light_view)
-	light_view.setup(light)
+	light_view.setup(light, KFBackgroundView.SCENE_TINT.get(session.sky, Color.WHITE))
+	ambient = KFAmbientView.new()
+	add_child(ambient)
+	ambient.setup(session)
 	marker = KFTargetMarker.new()
 	add_child(marker)
 	marker.session = session
@@ -80,6 +84,8 @@ func consume(events: Array[Dictionary]) -> void:
 	var dirty: Array[Vector2i] = session.world.take_dirty()
 	if not dirty.is_empty():
 		terrain.apply_dirty(dirty)
+		for c: Vector2i in dirty:
+			ambient.track(c)
 	var light_rect: Rect2i = Rect2i()
 	var light_changed: bool = false
 	for e: Dictionary in events:
@@ -106,6 +112,15 @@ func consume(events: Array[Dictionary]) -> void:
 				light_changed = true
 			"chunk_shattered":
 				_shatter(e["chunk"])
+			"tree_felled":
+				var tree: KFFallingTreeView = KFFallingTreeView.new()
+				add_child(tree)
+				tree.setup(e["cell"], e["cells"], int(e["dir"]), terrain.terrain_texture, terrain.foliage_texture)
+				effects.burst(KFWorldGrid.cell_center(e["cell"]), KFBlocks.debris_colors(KFBlocks.TRUNK), 10, 60.0)
+			"tree_landed":
+				_tree_landed(e)
+			"keg_lit":
+				effects.spark(KFWorldGrid.cell_center(e["cell"]) + Vector2(0, -4), 3.0)
 			"hurt":
 				var victim: KFPlayerSim = session.player_by_id(int(e["id"]))
 				effects.burst(e["pos"], [Color.WHITE, KFTeams.COLORS[victim.team]], 6 + int(e["amount"]) * 2, 70.0, 2.0)
@@ -155,6 +170,8 @@ func _process(delta: float) -> void:
 	else:
 		camera.follow(player.prev_pos.lerp(player.pos, Engine.get_physics_interpolation_fraction()), player.facing, delta)
 	background.update_view(camera.view_rect())
+	ambient.update_view(camera.view_rect(), delta)
+	terrain.set_focus(player.pos if player.alive else Vector2(-9999, -9999))
 	marker.sync(player, delta)
 
 
@@ -209,6 +226,17 @@ func _spawn_corpse(p: KFPlayerSim) -> void:
 	tween.chain().tween_property(body, "position", body.position + Vector2(side * -8.0, 0.0), 0.2)
 	tween.chain().tween_property(body, "modulate:a", 0.0, 0.9).set_delay(0.6)
 	tween.chain().tween_callback(body.queue_free)
+
+
+func _tree_landed(e: Dictionary) -> void:
+	var at: Vector2 = e["pos"]
+	var length: float = float(e["length"])
+	for k: int in 6:
+		var spot: Vector2 = at + Vector2((k / 5.0 - 0.5) * length, -4.0)
+		effects.burst(spot, KFBlocks.debris_colors(KFBlocks.LEAVES), 5, 70.0, 6.0)
+		effects.burst(spot, KFBlocks.debris_colors(KFBlocks.TRUNK), 2, 50.0, 3.0)
+		effects.puff(spot, 2, 6.0)
+	camera.add_shake(3.0 if at.distance_to(focus_player().pos) < 160.0 else 1.0)
 
 
 func _shatter(chunk: KFFallingChunk) -> void:

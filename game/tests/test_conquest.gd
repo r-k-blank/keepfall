@@ -40,14 +40,41 @@ func test_maps_are_mirror_symmetric() -> void:
 		eq(mismatches, 0, "seed %s is symmetric" % seed_text)
 
 
-func test_both_biomes_appear_and_follow_the_seed() -> void:
-	var seen: Dictionary = {}
-	for i: int in 16:
-		var w: KFWorldGrid = KFWorldGrid.new()
-		var meta: Dictionary = KFMapGen.conquest(w, "BIOME-%d" % i)
-		seen[meta["biome"]] = true
-		eq(meta["biome"], KFMapGen.biome_for("BIOME-%d" % i), "the biome is a pure function of the seed")
-	check(seen.has("greenvale") and seen.has("frostpeak"), "both biomes appear")
+func test_every_biome_land_and_sky_appears() -> void:
+	var biomes: Dictionary = {}
+	var lands: Dictionary = {}
+	var skies: Dictionary = {}
+	for i: int in 60:
+		var seed_text: String = "BIOME-%d" % i
+		biomes[KFMapGen.biome_for(seed_text)] = true
+		lands[KFMapGen.land_for(seed_text)] = true
+		skies[KFMapGen.sky_for(seed_text)] = true
+	eq(biomes.size(), KFMapGen.BIOMES.size(), "every biome appears")
+	eq(lands.size(), KFMapGen.LANDS.size(), "every land form appears")
+	eq(skies.size(), KFMapGen.SKIES.size(), "every sky appears")
+	var w: KFWorldGrid = KFWorldGrid.new()
+	var meta: Dictionary = KFMapGen.conquest(w, "BIOME-3")
+	eq(meta["biome"], KFMapGen.biome_for("BIOME-3"), "the biome is a pure function of the seed")
+
+
+func test_maps_have_ores_tall_trees_and_supported_mines() -> void:
+	for i: int in 12:
+		var s: KFSession = KFSession.new()
+		s.setup_conquest("RICH-%d" % i, {"build_time": 0.0})
+		var count: Dictionary = {}
+		for id: int in s.world.cells:
+			count[id] = int(count.get(id, 0)) + 1
+		for ore: int in [KFBlocks.COAL_ORE, KFBlocks.IRON_ORE, KFBlocks.GOLD_ORE, KFBlocks.CRYSTAL]:
+			check(int(count.get(ore, 0)) >= 2, "seed %d has %s" % [i, KFBlocks.NAMES[ore]])
+		check(int(count.get(KFBlocks.TORCH, 0)) >= 2 and int(count.get(KFBlocks.LADDER, 0)) >= 8, "seed %d has mines" % i)
+		eq(s.chunks.size(), 0, "seed %d: nothing in the mines lacks support" % i)
+		var tallest: int = 0
+		for x: int in s.world.width:
+			var run: int = 0
+			for y: int in s.world.height:
+				run = run + 1 if s.world.get_block(x, y) == KFBlocks.TRUNK else 0
+				tallest = maxi(tallest, run)
+		check(tallest >= 7, "seed %d has tall trees (tallest %d)" % [i, tallest])
 
 
 func test_maps_are_deterministic_per_seed() -> void:
@@ -62,7 +89,7 @@ func test_maps_are_deterministic_per_seed() -> void:
 
 
 func test_flag_stands_are_indestructible_and_reachable() -> void:
-	for i: int in 12:
+	for i: int in 24:
 		var s: KFSession = KFSession.new()
 		s.setup_conquest("REACH-%d" % i, {"build_time": 0.0})
 		var m: KFConquest = s.mode

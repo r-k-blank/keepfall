@@ -4,7 +4,8 @@ extends RefCounted
 ## Positions are the feet: bottom centre of the box, in art pixels.
 ## One-way surfaces: wooden platforms, scaffolds, the top rung of a ladder and
 ## the top of a door that belongs to the body's own team. `team` -1 means
-## "no team": every door is solid.
+## "no team": every door is solid. `leafy` bodies (Archers) also stand on the
+## leaves of trees.
 
 const T: int = KFBlocks.TILE
 const STEP_HEIGHT: int = KFBlocks.TILE
@@ -14,8 +15,10 @@ static func rect_at(pos: Vector2, size: Vector2) -> Rect2:
 	return Rect2(pos.x - size.x * 0.5, pos.y - size.y, size.x, size.y)
 
 
-static func is_one_way(world: KFWorldGrid, x: int, y: int, team: int = -1) -> bool:
+static func is_one_way(world: KFWorldGrid, x: int, y: int, team: int = -1, leafy: bool = false) -> bool:
 	var id: int = world.get_block(x, y)
+	if leafy and id == KFBlocks.LEAVES:
+		return true
 	if id == KFBlocks.PLATFORM or id == KFBlocks.SCAFFOLD:
 		return true
 	if id == KFBlocks.LADDER:
@@ -27,7 +30,7 @@ static func is_one_way(world: KFWorldGrid, x: int, y: int, team: int = -1) -> bo
 
 ## `prev_bottom` is the feet height before a downward step, or INF to ignore
 ## one-way surfaces. `skip_row` disables one-way surfaces on one row (dropping).
-static func blocked(world: KFWorldGrid, rect: Rect2, prev_bottom: float, skip_row: int, team: int = -1) -> bool:
+static func blocked(world: KFWorldGrid, rect: Rect2, prev_bottom: float, skip_row: int, team: int = -1, leafy: bool = false) -> bool:
 	var x0: int = floori(rect.position.x / T)
 	var x1: int = floori((rect.end.x - 0.001) / T)
 	var y0: int = floori(rect.position.y / T)
@@ -36,14 +39,14 @@ static func blocked(world: KFWorldGrid, rect: Rect2, prev_bottom: float, skip_ro
 		for x: int in range(x0, x1 + 1):
 			if KFBlocks.blocks_team(world.get_block(x, y), team):
 				return true
-			if y != skip_row and prev_bottom <= y * T + 0.01 and rect.end.y > y * T and is_one_way(world, x, y, team):
+			if y != skip_row and prev_bottom <= y * T + 0.01 and rect.end.y > y * T and is_one_way(world, x, y, team, leafy):
 				return true
 	return false
 
 
 ## Moves a box and returns {pos, vel, grounded, hit_wall, hit_ceiling, stepped}.
 static func move(world: KFWorldGrid, pos: Vector2, vel: Vector2, size: Vector2, dt: float,
-		can_step: bool, skip_row: int, team: int = -1) -> Dictionary:
+		can_step: bool, skip_row: int, team: int = -1, leafy: bool = false) -> Dictionary:
 	var p: Vector2 = pos
 	var v: Vector2 = vel
 	var result: Dictionary = {"grounded": false, "hit_wall": false, "hit_ceiling": false, "stepped": false}
@@ -77,7 +80,7 @@ static func move(world: KFWorldGrid, pos: Vector2, vel: Vector2, size: Vector2, 
 		for i: int in steps_y:
 			var cand_y: Vector2 = Vector2(p.x, p.y + inc_y)
 			var prev_bottom: float = p.y if inc_y > 0.0 else INF
-			if blocked(world, rect_at(cand_y, size), prev_bottom, skip_row, team):
+			if blocked(world, rect_at(cand_y, size), prev_bottom, skip_row, team, leafy):
 				if inc_y > 0.0:
 					result["grounded"] = true
 					p.y = floorf((cand_y.y - 0.001) / T) * T
@@ -87,7 +90,7 @@ static func move(world: KFWorldGrid, pos: Vector2, vel: Vector2, size: Vector2, 
 				break
 			p = cand_y
 	if not result["grounded"] and v.y >= 0.0:
-		result["grounded"] = blocked(world, rect_at(p + Vector2(0.0, 1.0), size), p.y, skip_row, team)
+		result["grounded"] = blocked(world, rect_at(p + Vector2(0.0, 1.0), size), p.y, skip_row, team, leafy)
 	result["pos"] = p
 	result["vel"] = v
 	return result

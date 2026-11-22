@@ -421,7 +421,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 ## frame rate at a steady 30 (the simulation runs at 30 Hz anyway) and draw
 ## less. Remembered for the next launch.
 func _check_quality(delta: float) -> void:
-	if low_quality or _bench.size() > 0:
+	if low_quality or _bench.size() > 0 or _args.has("capture") or _args.has("record"):
 		return
 	_quality_time += delta
 	_quality_frames += 1
@@ -488,6 +488,9 @@ func _track_match(events: Array[Dictionary]) -> void:
 
 ## Banks XP and quest progress for the player once per finished match.
 func _record_result() -> void:
+	if _args.has("capture") or _args.has("record") or _args.has("bench"):
+		_recorded = true
+		return
 	_recorded = true
 	var me: KFPlayerSim = session.player_by_id(focus_id)
 	var m: KFConquest = session.mode

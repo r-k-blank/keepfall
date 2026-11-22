@@ -250,6 +250,66 @@ def defeat() -> np.ndarray:
     return lead
 
 
+def tree_creak() -> np.ndarray:
+    """Wood fibres snapping, then the rush of a falling crown."""
+    r = rng("tree_creak")
+    n = int(1.0 * RATE)
+    out = np.zeros(n)
+    t = 0.0
+    while t < 0.75:
+        i = int(t * RATE)
+        snap = band_noise(r, 0.03, 500, 4000) * env(int(0.03 * RATE), 0.0005, 0.008)
+        out[i:i + len(snap)] += snap * (0.35 + 0.5 * t)
+        t += float(r.uniform(0.03, 0.13)) * (1.1 - t)
+    groan = sweep(140, 70, 0.8, "saw") * env(int(0.8 * RATE), 0.15, 0.3) * 0.22
+    out[:len(groan)] += groan
+    rush_n = band_noise(r, 0.6, 600, 5000) * np.linspace(0.0, 0.4, int(0.6 * RATE)) ** 2
+    out[-len(rush_n):] += rush_n
+    return out
+
+
+def catapult() -> np.ndarray:
+    r = rng("catapult")
+    thud = sweep(160, 50, 0.3) * env(int(0.3 * RATE), 0.002, 0.08)
+    arm = band_noise(r, 0.35, 200, 2500) * env(int(0.35 * RATE), 0.02, 0.1) * 0.6
+    rattle = band_noise(r, 0.5, 900, 3000) * env(int(0.5 * RATE), 0.1, 0.1) * 0.2
+    return mix(mix(thud, arm), rattle)
+
+
+def ballista() -> np.ndarray:
+    r = rng("ballista")
+    string = pluck(92, 0.4, 0.985, r) * 0.9
+    whoosh = band_noise(r, 0.25, 800, 5000) * env(int(0.25 * RATE), 0.005, 0.06) * 0.5
+    return mix(string, whoosh)
+
+
+def ram() -> np.ndarray:
+    r = rng("ram")
+    boom = sweep(110, 40, 0.4) * env(int(0.4 * RATE), 0.001, 0.12)
+    crack = band_noise(r, 0.15, 300, 3000) * env(int(0.15 * RATE), 0.001, 0.04) * 0.7
+    return mix(boom, crack)
+
+
+def machine_break() -> np.ndarray:
+    return mix(collapse(), tree_creak() * 0.5)
+
+
+def gather() -> np.ndarray:
+    return notes([(880, 0.05), (1175, 0.09)], "triangle") * 0.3
+
+
+def chop() -> np.ndarray:
+    r = rng("chop")
+    knock = sweep(420, 180, 0.09, "triangle") * env(int(0.09 * RATE), 0.001, 0.025)
+    bark = band_noise(r, 0.1, 700, 4500) * env(int(0.1 * RATE), 0.001, 0.03) * 0.7
+    return mix(knock, bark)
+
+
+def spike_hit() -> np.ndarray:
+    r = rng("spike")
+    return mix(band_noise(r, 0.12, 2500, 8000) * env(int(0.12 * RATE), 0.001, 0.03), bells([2100, 2900], 0.2, 0.05) * 0.3)
+
+
 SOUNDS = {
     "swing": swing, "swing_heavy": swing_heavy, "hit": hit, "block": block,
     "bow_draw": bow_draw, "bow_shoot": bow_shoot, "arrow_hit": arrow_hit,
@@ -259,6 +319,8 @@ SOUNDS = {
     "jump": jump, "land": land, "death": death, "rush": rush,
     "flag_taken": flag_taken, "flag_returned": flag_returned, "flag_captured": flag_captured,
     "horn": horn, "click": click, "respawn": respawn, "victory": victory, "defeat": defeat,
+    "tree_creak": tree_creak, "catapult": catapult, "ballista": ballista, "ram": ram,
+    "machine_break": machine_break, "gather": gather, "chop": chop, "spike_hit": spike_hit,
 }
 
 
@@ -275,7 +337,7 @@ def write_wav(path: Path, samples: np.ndarray, peak: float = 0.9) -> None:
         w.writeframes(data)
 
 
-LOUDNESS = {"jump": 0.35, "land": 0.5, "click": 0.5, "place": 0.6, "dig_dirt": 0.6, "swing": 0.6, "bow_draw": 0.5}
+LOUDNESS = {"gather": 0.45, "chop": 0.6, "jump": 0.35, "land": 0.5, "click": 0.5, "place": 0.6, "dig_dirt": 0.6, "swing": 0.6, "bow_draw": 0.5}
 
 
 def build() -> list[str]:

@@ -26,6 +26,7 @@ const FALL_HURT_SPEED: float = 300.0
 const SHIELD_SLOW: float = 0.45
 const CHARGE_SLOW: float = 0.75
 const FLAG_SLOW: float = 0.95
+const SPIKE_SLOW: float = 0.5
 ## A second jump off a wall the body is pushing against (once per airtime).
 ## Together with a normal jump it clears three tiles, not four.
 const WALL_HOP_SPEED: float = 120.0
@@ -59,6 +60,9 @@ var stun: float = 0.0
 var hurt_flash: float = 0.0        ## presentation hint, counts down after a hit
 var pending_fall_damage: int = 0
 var carrying: int = -1             ## team index of the carried flag, -1 none
+var spike_timer: float = 0.0       ## time until spikes may hurt again
+var in_spikes: bool = false
+var reveal_timer: float = 0.0      ## an Archer who just shot or was hit is visible in the leaves
 
 # combat
 var attack: int = 0                ## KFCombat.Attack
@@ -80,7 +84,10 @@ var aim_manual: bool = false       ## aim_dir was set by the player during this 
 # building
 var hotbar: Array[int] = [TOOL_PICKAXE, KFBlocks.WOOD_BLOCK, KFBlocks.STONE_BLOCK, KFBlocks.PLATFORM, KFBlocks.LADDER]
 var selected: int = 0
-var inventory: Dictionary = {"wood": 60, "stone": 30, "gold": 0}
+var inventory: Dictionary = {"wood": 60, "stone": 30, "gold": 0, "coal": 0, "iron": 0}
+## Shared by the whole team (same Dictionary object): what Knights and Archers
+## gather goes here and Builders spend from it.
+var stash: Dictionary = {}
 var tool_timer: float = 0.0
 var swing_timer: float = 0.0
 var repair_timer: float = 0.0
@@ -111,21 +118,38 @@ func rect() -> Rect2:
 	return KFBody.rect_at(pos, SIZE)
 
 
+## True for classes that climb trunks and stand on leaves.
+func tree_climber() -> bool:
+	return cls == KFClasses.ARCHER
+
+
+## Own supplies plus the team stash.
+func supply(key: String) -> int:
+	return int(inventory.get(key, 0)) + int(stash.get(key, 0))
+
+
 func can_afford(cost: Dictionary) -> bool:
 	for key: String in cost:
-		if int(inventory.get(key, 0)) < int(cost[key]):
+		if supply(key) < int(cost[key]):
 			return false
 	return true
 
 
+## Pays from the own supplies first, the rest from the team stash.
 func pay(cost: Dictionary) -> void:
 	for key: String in cost:
-		inventory[key] = int(inventory.get(key, 0)) - int(cost[key])
+		var need: int = int(cost[key])
+		var own: int = mini(need, int(inventory.get(key, 0)))
+		inventory[key] = int(inventory.get(key, 0)) - own
+		if need > own:
+			stash[key] = int(stash.get(key, 0)) - (need - own)
 
 
+## Builders carry what they gather; Knights and Archers hand it to the team.
 func earn(gain: Dictionary) -> void:
 	for key: String in gain:
-		inventory[key] = int(inventory.get(key, 0)) + int(gain[key])
+		var store: Dictionary = inventory if cls == KFClasses.BUILDER else stash
+		store[key] = int(store.get(key, 0)) + int(gain[key])
 
 
 ## Resets class-dependent state for a (re)spawn at `at`.
@@ -145,6 +169,9 @@ func spawn_as(new_cls: int, at: Vector2) -> void:
 	hurt_flash = 0.0
 	pending_fall_damage = 0
 	carrying = -1
+	spike_timer = 0.0
+	in_spikes = false
+	reveal_timer = 0.0
 	attack = 0
 	attack_t = 0.0
 	charge = 0.0
@@ -172,6 +199,8 @@ func speed_factor() -> float:
 		f *= CHARGE_SLOW
 	if carrying >= 0:
 		f *= FLAG_SLOW
+	if in_spikes:
+		f *= SPIKE_SLOW
 	return f
 
 
@@ -185,11 +214,14 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 	invuln = maxf(0.0, invuln - dt)
 	hurt_flash = maxf(0.0, hurt_flash - dt)
 	stun = maxf(0.0, stun - dt)
+	reveal_timer = maxf(0.0, reveal_timer - dt)
+	spike_timer = maxf(0.0, spike_timer - dt)
 	if not alive:
 		return
 	if intent.select_slot >= 0 and intent.select_slot < hotbar.size():
 		selected = intent.select_slot
 
+	in_spikes = spike_cell(world).x >= 0
 	var controlled: bool = stun <= 0.0
 	var mx: float = clampf(intent.move.x, -1.0, 1.0) if controlled else 0.0
 	var my: float = clampf(intent.move.y, -1.0, 1.0) if controlled else 0.0
@@ -200,7 +232,8 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 
 	var on_ladder: bool = _overlaps_climbable(world)
 	var below: int = world.get_block(floori(pos.x / KFBlocks.TILE), floori(pos.y / KFBlocks.TILE))
-	var ladder_below: bool = KFBlocks.is_climbable(below)
+	var leafy: bool = tree_climber()
+	var ladder_below: bool = KFBlocks.climbable_by(below, leafy)
 	if not climbing:
 		if on_ladder and my < -0.5:
 			climbing = true
@@ -257,7 +290,7 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 		vel.y = minf(vel.y + GRAVITY * dt, MAX_FALL)
 		if grounded and my > 0.6 and drop_timer <= 0.0:
 			var row: int = floori(pos.y / KFBlocks.TILE)
-			if KFBody.is_one_way(world, floori(pos.x / KFBlocks.TILE), row, team):
+			if KFBody.is_one_way(world, floori(pos.x / KFBlocks.TILE), row, team, leafy):
 				drop_row = row
 				drop_timer = DROP_TIME
 
@@ -267,7 +300,7 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 	# Trapezoidal step (average of start and end velocity): exact under
 	# constant gravity, so jump heights are the same at any tick rate.
 	var move_vel: Vector2 = vel if climbing else Vector2(vel.x, (vy_start + vel.y) * 0.5)
-	var res: Dictionary = KFBody.move(world, pos, move_vel, SIZE, dt, grounded and not climbing, skip, team)
+	var res: Dictionary = KFBody.move(world, pos, move_vel, SIZE, dt, grounded and not climbing, skip, team, leafy)
 	pos = res["pos"]
 	var res_vel: Vector2 = res["vel"]
 	vel.x = res_vel.x
@@ -280,6 +313,16 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 		climbing = false
 
 
+## The enemy spike cell under this body, or (-1, -1).
+func spike_cell(world: KFWorldGrid) -> Vector2i:
+	var row: int = floori((pos.y - 1.0) / KFBlocks.TILE)
+	for x: int in [floori(pos.x / KFBlocks.TILE), floori((pos.x - SIZE.x * 0.5) / KFBlocks.TILE), floori((pos.x + SIZE.x * 0.5 - 0.01) / KFBlocks.TILE)]:
+		var owner: int = KFBlocks.spike_team(world.get_block(x, row))
+		if owner >= 0 and owner != team:
+			return Vector2i(x, row)
+	return Vector2i(-1, -1)
+
+
 func _touching_wall(world: KFWorldGrid, dir: int) -> bool:
 	return KFBody.blocked(world, KFBody.rect_at(pos + Vector2(dir * 1.0, 0.0), SIZE), INF, -1, team)
 
@@ -288,6 +331,6 @@ func _overlaps_climbable(world: KFWorldGrid) -> bool:
 	var r: Rect2 = rect()
 	var x: int = floori(pos.x / KFBlocks.TILE)
 	for y: int in range(floori(r.position.y / KFBlocks.TILE), floori((r.end.y - 0.001) / KFBlocks.TILE) + 1):
-		if KFBlocks.is_climbable(world.get_block(x, y)):
+		if KFBlocks.climbable_by(world.get_block(x, y), tree_climber()):
 			return true
 	return false

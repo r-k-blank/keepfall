@@ -11,10 +11,12 @@ extends RefCounted
 
 enum Msg { HELLO = 1, WELCOME, INTENTS, SNAPSHOT, DELTA }
 
-const PROTOCOL: int = 1
+const PROTOCOL: int = 2
 const PORT: int = 24750
 const DISCOVERY_PORT: int = 24751
 const DISCOVERY_TAG: String = "KEEPFALL-LAN"
+
+const STASH_KEYS: PackedStringArray = ["wood", "stone", "gold", "coal", "iron"]
 
 const F_JUMP_PRESSED: int = 1
 const F_JUMP_HELD: int = 2
@@ -28,7 +30,8 @@ const F_RESPAWN: int = 128
 ## Events that are replayed on clients for effects and the HUD.
 const EVENT_TYPES: PackedStringArray = ["dig_hit", "broken", "placed", "hurt", "blocked", "killed", "respawned",
 	"attack", "projectile", "arrow_stuck", "explosion", "rush", "rope", "scaffold", "flag_taken", "flag_dropped",
-	"flag_returned", "flag_captured", "phase", "match_end", "chunk_spawned", "chunk_shattered"]
+	"flag_returned", "flag_captured", "phase", "match_end", "chunk_spawned", "chunk_shattered",
+	"tree_felled", "tree_landed", "keg_lit"]
 
 
 static func _buf(msg: int) -> StreamPeerBuffer:
@@ -212,6 +215,9 @@ static func encode_snapshot(s: KFSession, last_seq: int) -> PackedByteArray:
 		b.put_float(proj.pos.y)
 		b.put_half(proj.angle)
 		b.put_half(proj.fuse)
+	for team: int in 2:
+		for key: String in STASH_KEYS:
+			b.put_u16(clampi(int(s.team_stash[team].get(key, 0)), 0, 65535))
 	var m: KFConquest = s.mode
 	b.put_u8(m.phase)
 	b.put_float(m.time_left)
@@ -256,6 +262,9 @@ static func apply_snapshot(s: KFSession, bytes: PackedByteArray) -> Dictionary:
 		alive[id] = true
 		list.append(proj)
 	s.projectiles = list
+	for team: int in 2:
+		for key: String in STASH_KEYS:
+			s.team_stash[team][key] = b.get_u16()
 	var m: KFConquest = s.mode
 	m.phase = b.get_u8()
 	m.time_left = b.get_float()
@@ -308,6 +317,8 @@ static func _put_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
 	b.put_u16(int(p.inventory.get("wood", 0)))
 	b.put_u16(int(p.inventory.get("stone", 0)))
 	b.put_u16(int(p.inventory.get("gold", 0)))
+	b.put_u16(int(p.inventory.get("coal", 0)))
+	b.put_u16(int(p.inventory.get("iron", 0)))
 	b.put_u8(mini(p.kills, 255))
 	b.put_u8(mini(p.deaths, 255))
 	b.put_u8(mini(p.captures, 255))
@@ -358,6 +369,8 @@ static func _get_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
 	p.inventory["wood"] = b.get_u16()
 	p.inventory["stone"] = b.get_u16()
 	p.inventory["gold"] = b.get_u16()
+	p.inventory["coal"] = b.get_u16()
+	p.inventory["iron"] = b.get_u16()
 	p.kills = b.get_u8()
 	p.deaths = b.get_u8()
 	p.captures = b.get_u8()

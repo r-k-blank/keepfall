@@ -86,7 +86,7 @@ func setup(session: KFSession, player: KFPlayerSim, difficulty: int, bot_role: i
 		breaks = "wood"
 	elif p.cls == KFClasses.BUILDER:
 		breaks = "placed"
-	nav.setup(s.world, p.team, breaks)
+	nav.setup(s.world, p.team, breaks, p.tree_climber())
 	last_pos = p.pos
 
 
@@ -333,7 +333,7 @@ func _pick_target() -> void:
 	var best: KFPlayerSim = null
 	var best_d: float = reach
 	for o: KFPlayerSim in s.players:
-		if not o.alive or o.team == p.team:
+		if not o.alive or o.team == p.team or s.hidden_from(p, o):
 			continue
 		var d: float = p.chest().distance_to(o.chest())
 		if o.carrying == p.team:
@@ -770,9 +770,13 @@ func _check_trapped(it: KFIntent, dt: float) -> void:
 
 
 # ------------------------------------------------------------------ helpers
+## The first cell from the top where a body stands on real ground (treetops
+## and half-climbed trunks do not count).
 func _ground_cell(x: int) -> Vector2i:
 	var y: int = 2
-	while y < s.world.height - 1 and not nav.standable(x, y):
+	while y < s.world.height - 1:
+		if nav.standable(x, y) and nav.support(x, y + 1) and s.world.get_block(x, y + 1) != KFBlocks.LEAVES:
+			break
 		y += 1
 	return Vector2i(x, y)
 

@@ -34,6 +34,7 @@ func _run() -> void:
 	var matrix: Array = [[0, 0, 0], [0, 0, 0], [0, 0, 0]]   # killer class -> victim class
 	var total_stuck: int = 0
 	var worst_tick: float = 0.0
+	var over_budget: int = 0
 	var total_ms: float = 0.0
 	var total_ticks: int = 0
 	print("KEEPFALL SIMULATION LAB: %d matches, %dv%d, %s bots, build %ds, war %ds" % [
@@ -57,6 +58,7 @@ func _run() -> void:
 			var ms: float = (Time.get_ticks_usec() - t0) / 1000.0
 			match_ms += ms
 			worst_tick = maxf(worst_tick, ms)
+			over_budget += 1 if ms > TICK_BUDGET_MS else 0
 			ticks += 1
 			for e: Dictionary in m.session.take_events():
 				if e["type"] == "flag_taken":
@@ -99,6 +101,7 @@ func _run() -> void:
 	var avg: float = total_ms / maxf(1.0, total_ticks)
 	print("Simulation: %.3f ms per tick on average, worst %.2f ms (budget %.1f ms), %.0fx real time" % [
 		avg, worst_tick, TICK_BUDGET_MS, (DT * 1000.0) / maxf(0.001, avg)])
+	print("Ticks over budget: %d of %d" % [over_budget, total_ticks])
 	print("Stuck bots: %d" % total_stuck)
 	var failed: bool = total_stuck > 0 or worst_tick > TICK_BUDGET_MS * 4.0
 	if matches >= 10 and (wins[0] == matches or wins[1] == matches):
