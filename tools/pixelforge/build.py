@@ -4,6 +4,7 @@ from __future__ import annotations
 import backgrounds
 import characters
 import deco
+import machines
 import music
 import props
 import sfx
@@ -15,7 +16,7 @@ from pf import OUT_DIR
 
 def main() -> None:
     written: list[str] = []
-    for module in (tiles, deco, characters, props, ui, uikit, backgrounds, sfx, music):
+    for module in (tiles, deco, characters, props, machines, ui, uikit, backgrounds, sfx, music):
         written += module.build()
     print(f"Pixel Forge: {len(written)} files in {OUT_DIR}")
 

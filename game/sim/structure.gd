@@ -71,14 +71,21 @@ func on_placed(cell: Vector2i) -> Array:
 
 ## Call after any block at `cell` was removed. Returns chunks that lost support.
 func on_removed(cell: Vector2i) -> Array:
-	if world.in_bounds(cell.x, cell.y):
-		strength[cell.y * world.width + cell.x] = -1
+	return on_removed_many([cell])
+
+
+## The same for a whole blast at once: each touched component is solved once.
+func on_removed_many(cells: Array[Vector2i]) -> Array:
+	for cell: Vector2i in cells:
+		if world.in_bounds(cell.x, cell.y):
+			strength[cell.y * world.width + cell.x] = -1
 	var visited: Dictionary = {}
 	var lost: Array = []
-	for d: Vector2i in NEIGHBORS:
-		var n: Vector2i = cell + d
-		if world.in_bounds(n.x, n.y) and KFBlocks.is_placed(world.get_block(n.x, n.y)) and not visited.has(n):
-			lost.append_array(_solve(_component(n, visited)))
+	for cell: Vector2i in cells:
+		for d: Vector2i in NEIGHBORS:
+			var n: Vector2i = cell + d
+			if world.in_bounds(n.x, n.y) and KFBlocks.is_placed(world.get_block(n.x, n.y)) and not visited.has(n):
+				lost.append_array(_solve(_component(n, visited)))
 	return lost
 
 

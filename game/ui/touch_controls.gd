@@ -12,6 +12,8 @@ var pixel_view: KFPixelViewport
 var terrain_texture: Texture2D
 var player: KFPlayerSim
 var gameplay_visible: bool = true
+## Kind of the siege engine the player crews, or -1.
+var crewed_kind: int = -1
 var _line_cells: Array[Vector2i] = []
 var _last_cell: Vector2i = Vector2i.ZERO
 var _tex: Dictionary = {}
@@ -21,7 +23,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for key: String in ["btn_action", "btn_small", "btn_tiny", "joy_base", "joy_knob", "icon_jump", "icon_pick",
 			"icon_sword", "icon_bow", "icon_bomb", "icon_shield", "icon_dagger", "icon_hammer", "icon_rush",
-			"icon_rope", "icon_scaffold", "icon_bp_tower", "icon_bp_gate", "icon_bp_wall"]:
+			"icon_rope", "icon_scaffold", "icon_bp_tower", "icon_bp_gate", "icon_bp_wall",
+			"icon_catapult", "icon_ballista", "icon_ram", "icon_hand"]:
 		_tex[key] = load(UI_DIR + key + ".png")
 
 
@@ -117,7 +120,9 @@ func _draw() -> void:
 	if router.action_held and router.action_aim != Vector2.ZERO:
 		for i: int in range(1, 4):
 			draw_rect(Rect2((action + router.action_aim * (KFTouchRouter.ACTION_RADIUS + i * 5.0)).round(), Vector2(2, 2)), Color(1, 1, 1, 0.9 - i * 0.2))
-	if player.charging:
+	if crewed_kind >= 0 and player.charge > 0.0:
+		_arc(action, KFTouchRouter.ACTION_RADIUS + 2.0, clampf(player.charge, 0.0, 1.0), Color(1.0, 0.85, 0.35))
+	elif player.charging:
 		var full: float = KFCombat.POWER_CHARGE if player.cls == KFClasses.KNIGHT else KFCombat.BOW_STAGE_TIMES[1]
 		_arc(action, KFTouchRouter.ACTION_RADIUS + 2.0, clampf(player.charge / full, 0.0, 1.0), Color(1.0, 0.85, 0.35))
 
@@ -125,6 +130,13 @@ func _draw() -> void:
 	_center(_tex["btn_small"], jump, Color(1.25, 1.2, 1.0) if router.jump_held else Color.WHITE)
 	_center(_tex["icon_jump"], jump)
 
+	if router.has_interact:
+		var use_at: Vector2 = router.interact_center()
+		var glow: float = 1.0 + 0.2 * sin(Time.get_ticks_msec() / 180.0)
+		_center(_tex["btn_small"], use_at, Color(glow, glow, 0.85))
+		_center(_tex["icon_hand"], use_at)
+	if crewed_kind >= 0:
+		return
 	if router.has_secondary:
 		var sec: Vector2 = router.secondary_center()
 		_center(_tex["btn_small"], sec, Color(1.25, 1.2, 1.0) if router.secondary_held else Color.WHITE)
@@ -141,6 +153,9 @@ func _draw() -> void:
 
 
 func _draw_action_icon(center: Vector2) -> void:
+	if crewed_kind >= 0:
+		_center(_tex[KFHotbar.MACHINE_ICONS[crewed_kind]], center)
+		return
 	var item: int = player.current_item()
 	match item:
 		KFItems.SWORD:

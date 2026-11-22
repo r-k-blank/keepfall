@@ -12,9 +12,9 @@ const WAYPOINT_SPAN: int = 26
 ## Nodes a path search may expand per tick (all bots share one search slot).
 const SEARCH_SLICE: int = 40
 const LEVELS: Array[Dictionary] = [
-	{"name": "EASY", "reaction": 0.55, "aim_error": 0.35, "block": 0.15, "power": 0.35, "range": 0.75},
-	{"name": "NORMAL", "reaction": 0.32, "aim_error": 0.22, "block": 0.4, "power": 0.55, "range": 1.0},
-	{"name": "HARD", "reaction": 0.18, "aim_error": 0.12, "block": 0.7, "power": 0.7, "range": 1.0},
+	{"name": "EASY", "reaction": 0.55, "aim_error": 0.42, "block": 0.2, "power": 0.35, "range": 0.75, "pace": 1.8},
+	{"name": "NORMAL", "reaction": 0.32, "aim_error": 0.3, "block": 0.55, "power": 0.55, "range": 0.9, "pace": 1.3},
+	{"name": "HARD", "reaction": 0.18, "aim_error": 0.15, "block": 0.75, "power": 0.7, "range": 1.0, "pace": 0.8},
 ]
 ## Castle plan for the red team as [blueprint, origin x]; blue mirrors it.
 ## The tower is the gatehouse: its team doors are the way out, its top is
@@ -68,6 +68,12 @@ var _search: KFPathSearch = null         ## a path search in progress (sliced ov
 var _search_chasing: bool = false
 var retreat_timer: float = 0.0
 var retreat_dir: float = 0.0
+var engine_time: float = 0.0          ## time in the crew seat
+var engine_rest: float = 0.0          ## time before looking at engines again
+var engine_aim: Vector2 = Vector2.INF
+var engine_aim_timer: float = 0.0
+var want_seat: bool = false
+var want_engine: int = -1             ## kind this Builder is about to place
 ## Set by go_to(): the bot walks to a fixed cell and ignores objectives (tests, demos).
 var fixed_goal: bool = false
 ## Diagnostics for the simulation lab.
@@ -105,6 +111,18 @@ func think(dt: float) -> KFIntent:
 		nav.refresh()
 		_decide()
 	shot_pause = maxf(0.0, shot_pause - dt)
+	engine_rest = maxf(0.0, engine_rest - dt)
+	if p.machine >= 0:
+		_operate(it, dt)
+		return it
+	if want_seat:
+		want_seat = false
+		engine_time = 0.0
+		it.interact = true
+		return it
+	if want_engine >= 0:
+		_place_engine(it)
+		return it
 	if retreat_timer > 0.0:
 		retreat_timer -= dt
 		it.move.x = retreat_dir
@@ -112,7 +130,7 @@ func think(dt: float) -> KFIntent:
 			it.select_slot = 0
 		return it
 	var controls_motion: bool = _fight(it, dt)
-	if not controls_motion and _strike_throne(it):
+	if not controls_motion and (_strike_throne(it) or _strike_engine(it)):
 		controls_motion = true
 	if not controls_motion:
 		if not _build(it, dt):
@@ -184,6 +202,8 @@ func _decide() -> void:
 	if p.cls == KFClasses.BUILDER:
 		if _next_site() >= 0:
 			return
+		if _decide_engine(m, enemy, dir):
+			return
 		var lead: KFPlayerSim = _pushing_mate()
 		var enemy_stand: int = m.stands[enemy].x
 		var near_enemy: bool = absi(KFNav.feet_cell(p).x - enemy_stand) < 30
@@ -247,11 +267,17 @@ func _decide_siege(m: KFSiege, own: int, dir: int) -> void:
 		_set_goal(KFNav.feet_cell(target), false)
 		return
 	var stand: Vector2i = m.stands[m.DEFENDERS]
+	if p.cls == KFClasses.BUILDER and _next_site() < 0 and _decide_engine(m, 1 - own, dir):
+		return
 	if own == m.attackers():
 		var side: int = -1 if m.attackers() == 0 else 1
 		_set_goal(nav.landing(Vector2i(stand.x + side * 2, stand.y - 1)), true)
 		return
 	if p.cls == KFClasses.BUILDER and _next_site() >= 0:
+		return
+	var raid: KFMachine = _enemy_engine_near(stand.x * KFBlocks.TILE, 420.0)
+	if raid != null and p.cls != KFClasses.ARCHER:
+		_set_goal(_ground_cell(floori(raid.pos.x / KFBlocks.TILE) - dir), false)
 		return
 	var perch: Vector2i = _tower_top()
 	if p.cls == KFClasses.ARCHER and nav.standable(perch.x, perch.y):
@@ -292,6 +318,168 @@ func _strike_throne(it: KFIntent) -> bool:
 		_:
 			return false
 	return true
+
+
+# ------------------------------------------------------------------ siege engines
+func _enemy_engine_near(x: float, reach: float) -> KFMachine:
+	var best: KFMachine = null
+	var best_d: float = reach
+	for engine: KFMachine in s.machines:
+		if engine.team != p.team and absf(engine.pos.x - x) < best_d:
+			best = engine
+			best_d = absf(engine.pos.x - x)
+	return best
+
+
+## Next to an enemy engine: hack it to pieces.
+func _strike_engine(it: KFIntent) -> bool:
+	if p.cls == KFClasses.ARCHER or p.carrying >= 0 or (s.mode != null and not s.mode.combat_allowed()):
+		return false
+	var engine: KFMachine = _enemy_engine_near(p.pos.x, 24.0)
+	if engine == null or absf(engine.pos.y - p.pos.y) > 18.0:
+		return false
+	var side: float = signf(engine.pos.x - p.pos.x)
+	it.move.x = side * 0.3
+	it.select_slot = 0
+	if p.cls == KFClasses.KNIGHT:
+		it.use_held = not (p.charging and p.charge >= KFCombat.POWER_CHARGE + 0.05)
+	else:
+		it.use_held = true
+		it.has_target = true
+		it.target_cell = KFWorldGrid.cell_at(engine.pos - Vector2(0, 6))
+	return true
+
+
+## Builders crew a free engine that has something to shoot at, or build a
+## catapult within range of the enemy castle when a push is under way.
+func _decide_engine(m: KFConquest, enemy: int, dir: int) -> bool:
+	if engine_rest > 0.0 or m.phase != KFConquest.Phase.WAR or p.carrying >= 0:
+		return false
+	for engine: KFMachine in s.machines:
+		if engine.team != p.team or engine.crew >= 0 or engine.kind == KFMachine.Kind.RAM:
+			continue
+		if _engine_target(engine, _engine_reach(engine)) == Vector2.INF:
+			continue
+		if engine.pos.distance_to(p.pos) < KFMachine.MOUNT_RANGE * 0.8:
+			want_seat = true
+		else:
+			_set_goal(_ground_cell(floori(engine.seat().x / KFBlocks.TILE)), true)
+		return true
+	if s.machine_count(p.team) > 0 or not p.can_afford(KFMachine.COSTS[KFMachine.Kind.CATAPULT]):
+		return false
+	var siege: bool = m is KFSiege and p.team == (m as KFSiege).attackers()
+	if not siege and _pushing_mate() == null:
+		return false
+	var castle: Vector2 = _castle_point(enemy)
+	if castle == Vector2.INF:
+		return false
+	var stage: int = floori(castle.x / KFBlocks.TILE) - dir * 27
+	var feet: Vector2i = KFNav.feet_cell(p)
+	if absi(feet.x - stage) > 3:
+		_set_goal(_ground_cell(stage), true)
+		return true
+	want_engine = KFMachine.Kind.CATAPULT
+	engine_time = 0.0
+	return true
+
+
+func _place_engine(it: KFIntent) -> void:
+	engine_time += s.last_dt
+	var item: int = KFItems.machine_item(want_engine)
+	if engine_time > 3.0 or s.machine_count(p.team) > 0:
+		want_engine = -1
+		engine_rest = 0.5 if s.machine_count(p.team) > 0 else 20.0
+		return
+	if p.current_item() != item:
+		it.select_slot = p.hotbar.find(item)
+		return
+	var dir: int = 1 if p.team == 0 else -1
+	var reach: int = 1 + int(engine_time * 2.0) % 4
+	it.has_target = true
+	it.target_cell = KFNav.feet_cell(p) + Vector2i(dir * reach, -1)
+	it.use_held = not p.prev_use_blueprint
+
+
+## Middle of the first enemy castle piece still standing, or INF.
+func _castle_point(enemy: int) -> Vector2:
+	var sites: Array = KFSiege.CASTLE if s.mode is KFSiege else CASTLE
+	for spec: Array in sites:
+		var dims: Vector2i = KFBlueprints.size(int(spec[0]))
+		var x0: int = int(spec[1])
+		if enemy == 1:
+			x0 = KFMapGen.mirror_x(x0 + dims.x - 1)
+		var sum: Vector2 = Vector2.ZERO
+		var n: int = 0
+		for e: Vector3i in KFBlueprints.cells(int(spec[0]), Vector2i(x0, s.mode.ground - 1), enemy, enemy == 1):
+			if s.world.get_block(e.x, e.y) == e.z:
+				sum += KFWorldGrid.cell_center(Vector2i(e.x, e.y))
+				n += 1
+		if n >= 3:
+			return sum / n
+	return Vector2.INF
+
+
+## What an engine should shoot: the enemy castle (then the Throne) for a
+## catapult, the nearest visible enemy for a ballista.
+func _engine_target(engine: KFMachine, reach: float) -> Vector2:
+	var enemy: int = 1 - p.team
+	if engine.kind == KFMachine.Kind.CATAPULT:
+		var castle: Vector2 = _castle_point(enemy)
+		if castle == Vector2.INF and s.mode is KFSiege and p.team == (s.mode as KFSiege).attackers():
+			var cell: Vector2i = (s.mode as KFSiege).throne_target(engine.pos)
+			castle = KFWorldGrid.cell_center(cell) if cell.x >= 0 else Vector2.INF
+		if castle != Vector2.INF and absf(castle.x - engine.pos.x) < reach:
+			return castle
+	var best: Vector2 = Vector2.INF
+	var best_d: float = minf(reach, 270.0)
+	for o: KFPlayerSim in s.players:
+		if not o.alive or o.team == p.team or s.hidden_from(p, o):
+			continue
+		var d: float = o.chest().distance_to(engine.pos)
+		if d < best_d and d > 30.0 and (engine.kind == KFMachine.Kind.CATAPULT or KFCombat.line_of_sight(s.world, engine.muzzle(), o.chest(), p.team)):
+			best = o.chest()
+			best_d = d
+	return best
+
+
+## Siege attackers haul their engines all the way to the castle.
+func _engine_reach(engine: KFMachine) -> float:
+	if engine.kind == KFMachine.Kind.CATAPULT and s.mode is KFSiege and p.team == (s.mode as KFSiege).attackers():
+		return 2000.0
+	return 420.0
+
+
+func _operate(it: KFIntent, dt: float) -> void:
+	var engine: KFMachine = s.machine_by_id(p.machine)
+	if engine == null:
+		return
+	engine_time += dt
+	engine_aim_timer -= dt
+	if engine_aim_timer <= 0.0:
+		engine_aim_timer = 0.5
+		engine_aim = _engine_target(engine, _engine_reach(engine))
+		aim_offset = (rng.randf() - 0.5) * 0.35 * float(level["aim_error"])
+	var foe_close: bool = false
+	for o: KFPlayerSim in s.players:
+		if o.alive and o.team != p.team and o.pos.distance_to(p.pos) < 40.0:
+			foe_close = true
+	if absf(engine.vel.x) > 4.0:
+		engine_time = minf(engine_time, 20.0)      # still rolling into range
+	if foe_close or engine_time > 45.0 or engine_aim == Vector2.INF:
+		it.interact = true
+		engine_rest = 8.0
+		return
+	var dx: float = engine_aim.x - engine.pos.x
+	if engine.kind == KFMachine.Kind.CATAPULT and absf(dx) > 245.0:
+		it.move.x = signf(dx)
+		return
+	var dir: Vector2
+	if engine.kind == KFMachine.Kind.CATAPULT:
+		dir = KFCombat.lob_dir(engine.muzzle(), engine_aim, KFMachine.BOULDER_SPEED.y, KFProjectile.BOULDER_GRAVITY)
+	else:
+		dir = KFCombat.ballistic_dir(engine.muzzle(), engine_aim, KFMachine.BOLT_SPEED.y, KFProjectile.BOLT_GRAVITY)
+	it.aim = dir.rotated(aim_offset)
+	it.use_held = engine.reload <= 0.0 and engine.charge < 1.0
 
 
 func _should_chase() -> bool:
@@ -435,7 +623,7 @@ func _fight_archer(it: KFIntent, d: Vector2) -> bool:
 			it.aim = dir.rotated(aim_offset)
 			it.use_held = p.charge < charge_goal
 			if not it.use_held:
-				shot_pause = 0.3 + rng.randf() * 0.6
+				shot_pause = (0.3 + rng.randf() * 0.6) * float(level["pace"])
 		elif p.cooldown <= 0.0 and p.attack == KFCombat.Attack.NONE and shot_pause <= 0.0 and not _shielded_from_me(target):
 			it.aim = dir
 			it.use_held = true

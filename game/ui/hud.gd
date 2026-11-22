@@ -23,7 +23,11 @@ var view_rect: Rect2 = Rect2()
 var _redraw_wait: float = 0.0
 var _tip_time: float = 0.0
 var _tex: Dictionary = {}
-var _keys: PackedStringArray = ["wood", "stone", "gold"]
+var _keys: PackedStringArray = ["wood", "stone", "iron", "coal", "gold"]
+## The engine the player crews, or could crew from here.
+var crewed: KFMachine = null
+var near_engine: KFMachine = null
+var touch_ui: bool = false
 var _feed: Array[Dictionary] = []
 var _banner: String = ""
 var _banner_color: Color = TEXT
@@ -32,7 +36,7 @@ var _banner_time: float = 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for key: String in ["icon_wood", "icon_stone", "icon_gold", "heart_full", "heart_half", "heart_empty",
+	for key: String in ["icon_wood", "icon_stone", "icon_gold", "icon_coal", "icon_iron", "heart_full", "heart_half", "heart_empty",
 			"icon_flag_red", "icon_flag_blue", "icon_kill", "icon_rush", "icon_rope", "icon_scaffold"]:
 		_tex[key] = load(UI_DIR + key + ".png")
 
@@ -128,6 +132,7 @@ func _draw() -> void:
 		KFUISkin.plate(self, r, a)
 		draw_rect(Rect2(r.position.x + 2, r.position.y + 1, 2, r.size.y - 2), Color(GOLD, 0.9 * a))
 		KFPixelText.draw(self, _tip, r.position + Vector2(7, 4), Color(TEXT, a))
+	_draw_engine_hint()
 	if not player.alive:
 		_ribbon_text("RESPAWN IN %d" % ceili(maxf(0.0, player.respawn_timer)), 82.0, TEXT, 1.0)
 	if show_special and player.alive:
@@ -189,7 +194,7 @@ func _resources_width() -> float:
 	var total: float = 0.0
 	for key: String in _keys:
 		var icon: Texture2D = _tex["icon_" + key]
-		total += icon.get_width() + 6 + KFPixelText.width(str(int(player.inventory.get(key, 0)))) + 4
+		total += icon.get_width() + 6 + KFPixelText.width(str(player.supply(key))) + 4
 	return total - 4.0
 
 
@@ -198,9 +203,32 @@ func _draw_resources() -> void:
 	for key: String in _keys:
 		var icon: Texture2D = _tex["icon_" + key]
 		draw_texture(icon, Vector2(x, 14))
-		var value: String = str(int(player.inventory.get(key, 0)))
+		var value: String = str(player.supply(key))
 		KFPixelText.draw(self, value, Vector2(x + icon.get_width() + 2, 16), TEXT)
 		x += icon.get_width() + 6 + KFPixelText.width(value) + 4
+
+
+## Prompt to take a siege engine, and how to work it once seated.
+func _draw_engine_hint() -> void:
+	if not player.alive:
+		return
+	var text: String = ""
+	if crewed != null:
+		match crewed.kind:
+			KFMachine.Kind.RAM:
+				text = "HOLD TO BATTER. MOVE TO PUSH"
+			_:
+				text = "HOLD TO WIND UP, AIM, RELEASE. MOVE TO PUSH"
+		if not touch_ui:
+			text += ". R TO LEAVE"
+	elif near_engine != null and player.carrying < 0:
+		text = ("TAP THE HAND: " if touch_ui else "R: ") + "CREW THE " + KFMachine.LABELS[near_engine.kind]
+	if text == "":
+		return
+	var w: float = KFPixelText.width(text) + 12.0
+	var r: Rect2 = Rect2(roundf(size.x * 0.5 - w * 0.5), size.y - 52.0, w, 12)
+	KFUISkin.plate(self, r, 0.9)
+	KFPixelText.draw(self, text, r.position + Vector2(6, 4), GOLD)
 
 
 func _draw_score(m: KFConquest) -> void:

@@ -19,6 +19,10 @@ var light_view: KFLightView
 var camera: KFGameCamera
 var props: KFPropsView
 var ambient: KFAmbientView
+var floaters: KFFloaters
+var _machine_views: Dictionary = {}
+var _boulder_tex: Texture2D
+var _bolt_tex: Texture2D
 var characters: Array[KFCharacterView] = []
 ## Player the camera follows (the human, or a bot when spectating).
 var focus_id: int = 0
@@ -35,6 +39,8 @@ func setup(source: KFSession, focus: int) -> void:
 	session = source
 	focus_id = focus
 	_arrow_tex = load(GEN + "arrow.png")
+	_boulder_tex = load(GEN + "boulder.png")
+	_bolt_tex = load(GEN + "bolt.png")
 	var bomb_sheet: Texture2D = load(GEN + "bomb.png")
 	for i: int in 2:
 		var region: AtlasTexture = AtlasTexture.new()
@@ -67,6 +73,8 @@ func setup(source: KFSession, focus: int) -> void:
 	ambient = KFAmbientView.new()
 	add_child(ambient)
 	ambient.setup(session)
+	floaters = KFFloaters.new()
+	add_child(floaters)
 	marker = KFTargetMarker.new()
 	add_child(marker)
 	marker.session = session
@@ -134,8 +142,29 @@ func consume(events: Array[Dictionary]) -> void:
 				var dead: KFPlayerSim = session.player_by_id(int(e["victim"]))
 				effects.burst(e["pos"], [KFTeams.COLORS[dead.team], KFTeams.DARK[dead.team], Color8(250, 244, 230)], 24, 90.0, 4.0)
 				_spawn_corpse(dead)
+			"gathered":
+				if int(e["id"]) == focus_id:
+					_float_gain(e)
+			"machine_built":
+				effects.puff(e["pos"], 8, 10.0)
+				effects.burst(e["pos"], KFBlocks.debris_colors(KFBlocks.WOOD_BLOCK), 8, 40.0)
+			"machine_fired":
+				effects.puff(e["pos"], 4, 8.0)
+				if (e["pos"] as Vector2).distance_to(focus_player().pos) < 120.0:
+					camera.add_shake(1.5)
+			"machine_hit":
+				effects.burst(e["pos"], KFBlocks.debris_colors(KFBlocks.WOOD_BLOCK), 6, 60.0, 6.0)
+			"machine_broken":
+				effects.burst(e["pos"], KFBlocks.debris_colors(KFBlocks.WOOD_BLOCK), 30, 110.0, 9.0)
+				effects.puff(e["pos"], 10, 12.0)
+				camera.add_shake(3.0)
 			"explosion":
 				var pos: Vector2 = e["pos"]
+				if String(e.get("style", "blast")) == "impact":
+					effects.burst(pos, KFBlocks.debris_colors(KFBlocks.STONE), 22, 120.0, 5.0)
+					effects.puff(pos, 8, 12.0)
+					camera.add_shake(4.0 if pos.distance_to(focus_player().pos) < 160.0 else 1.5)
+					continue
 				effects.burst(pos, FIRE, 30, 140.0, 6.0)
 				effects.burst(pos, SMOKE, 18, 60.0, 8.0)
 				effects.puff(pos, 10, 14.0)
@@ -163,6 +192,7 @@ func _process(delta: float) -> void:
 		var view: KFChunkView = _chunk_views.get(chunk.id)
 		if view != null:
 			view.sync()
+	_sync_machines(delta)
 	_sync_projectiles()
 	var player: KFPlayerSim = focus_player()
 	if fixed_focus.x >= 0.0:
@@ -173,6 +203,33 @@ func _process(delta: float) -> void:
 	ambient.update_view(camera.view_rect(), delta)
 	terrain.set_focus(player.pos if player.alive else Vector2(-9999, -9999))
 	marker.sync(player, delta)
+
+
+func _sync_machines(delta: float) -> void:
+	var alive: Dictionary = {}
+	for m: KFMachine in session.machines:
+		alive[m.id] = true
+		var view: KFMachineView = _machine_views.get(m.id)
+		if view == null or view.machine != m:
+			if view != null:
+				view.queue_free()
+			view = KFMachineView.new()
+			add_child(view)
+			view.setup(m)
+			_machine_views[m.id] = view
+		view.sync(delta)
+	for id: int in _machine_views.keys():
+		if not alive.has(id):
+			(_machine_views[id] as KFMachineView).queue_free()
+			_machine_views.erase(id)
+
+
+func _float_gain(e: Dictionary) -> void:
+	var gain: Dictionary = e["gain"]
+	var y: float = 0.0
+	for key: String in gain:
+		floaters.add("+%d %s" % [int(gain[key]), key.to_upper()], (e["pos"] as Vector2) + Vector2(0, -6.0 - y), KFFloaters.SUPPLY_COLORS.get(key, Color.WHITE))
+		y += 7.0
 
 
 func _sync_projectiles() -> void:
@@ -187,7 +244,15 @@ func _sync_projectiles() -> void:
 			add_child(sprite)
 			_projectile_views[proj.id] = sprite
 		sprite.position = proj.prev_pos.lerp(proj.pos, Engine.get_physics_interpolation_fraction()).round()
-		if proj.kind == KFProjectile.Kind.BOMB:
+		if proj.kind == KFProjectile.Kind.BOULDER:
+			sprite.texture = _boulder_tex
+			sprite.rotation = snappedf(proj.angle, PI / 8.0)
+			sprite.offset = Vector2.ZERO
+		elif proj.kind == KFProjectile.Kind.BOLT:
+			sprite.texture = _bolt_tex
+			sprite.rotation = snappedf(proj.angle, PI / 24.0)
+			sprite.offset = Vector2(-4, 0)
+		elif proj.kind == KFProjectile.Kind.BOMB:
 			sprite.texture = _bomb_frames[int(_time * (12.0 if proj.fuse < 0.8 else 5.0)) % 2]
 			sprite.rotation = 0.0
 			sprite.offset = Vector2(0, -3)

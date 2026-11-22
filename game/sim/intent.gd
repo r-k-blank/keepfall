@@ -18,4 +18,5 @@ var select_slot: int = -1
 var place_blueprint: bool = false       ## confirm the selected blueprint at blueprint_cell
 var blueprint_cell: Vector2i = Vector2i.ZERO
 var choose_class: int = -1              ## class for the next spawn (applies now inside the own base)
+var interact: bool = false              ## take or leave the crew seat of a siege engine
 var respawn_request: bool = false       ## stuck: give up this life and respawn (no kill credit)

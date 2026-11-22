@@ -137,6 +137,10 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				var sound: String = "dig_dirt"
 				if STONY.has(block):
 					sound = "dig_stone"
+				elif block == KFBlocks.TRUNK:
+					sound = "chop"
+				elif KFBlocks.spike_team(block) >= 0:
+					sound = "spike_hit"
 				elif KFBlocks.is_wooden(block):
 					sound = "dig_wood"
 				play(sound, at, -2.0)
@@ -144,6 +148,16 @@ func consume(events: Array[Dictionary], session: KFSession, focus_team: int) -> 
 				play("place", at, -3.0, 0.04)
 			"broken":
 				play("crumble", at, -4.0, 0.06)
+			"machine_fired":
+				play(["catapult", "ballista", "ram"][int(e["kind"])], at, 2.0)
+			"machine_built":
+				play("place", at, 2.0)
+			"machine_hit":
+				play("dig_wood", at)
+			"machine_broken":
+				play("machine_break", at, 2.0)
+			"gathered":
+				play("gather", at, -8.0, 0.08)
 			"tree_felled":
 				play("tree_creak", at)
 			"tree_landed":

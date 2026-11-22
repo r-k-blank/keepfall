@@ -3,7 +3,7 @@ extends SceneTree
 ## outcomes, class balance, stuck bots and simulation cost.
 ##
 ##   Godot_console --headless --path . --script res://game/tests/lab.gd -- [options]
-##   --matches=8 --size=3 --difficulty=1 --build=60 --war=240 --seed=LAB --strict
+##   --matches=8 --size=3 --difficulty=1 --build=60 --war=240 --seed=LAB --mode=conquest|siege --strict
 ##
 ## --strict exits with code 1 when a bot gets stuck, a side wins every match,
 ## or a simulation tick is over budget.
@@ -26,6 +26,7 @@ func _run() -> void:
 	var war_time: float = float(args.get("war", 240.0))
 	var prefix: String = String(args.get("seed", "LAB"))
 	var strict: bool = args.has("strict")
+	var mode_name: String = String(args.get("mode", "conquest"))
 
 	var wins: Array[int] = [0, 0, 0]          # red, blue, draw
 	var class_kills: Array[int] = [0, 0, 0]
@@ -35,6 +36,8 @@ func _run() -> void:
 	var total_stuck: int = 0
 	var worst_tick: float = 0.0
 	var over_budget: int = 0
+	var shots: Array[int] = [0, 0, 0]
+	var felled: int = 0
 	var total_ms: float = 0.0
 	var total_ticks: int = 0
 	print("KEEPFALL SIMULATION LAB: %d matches, %dv%d, %s bots, build %ds, war %ds" % [
@@ -44,7 +47,7 @@ func _run() -> void:
 		var seed_text: String = "%s-%d" % [prefix, i]
 		var m: KFMatch = KFMatch.new()
 		m.setup({"seed": seed_text, "team_size": size, "human_class": -1, "difficulty": difficulty,
-			"build_time": build_time, "war_time": war_time})
+			"build_time": build_time, "war_time": war_time, "mode": mode_name})
 		var last_moved: Dictionary = {}
 		var last_pos: Dictionary = {}
 		var stuck_ids: Dictionary = {}
@@ -63,6 +66,10 @@ func _run() -> void:
 			for e: Dictionary in m.session.take_events():
 				if e["type"] == "flag_taken":
 					takes += 1
+				elif e["type"] == "machine_fired":
+					shots[int(e["kind"])] += 1
+				elif e["type"] == "tree_felled":
+					felled += 1
 				elif e["type"] == "killed" and int(e["killer"]) >= 0:
 					var killer_cls: int = m.session.player_by_id(int(e["killer"])).cls
 					matrix[killer_cls][m.session.player_by_id(int(e["victim"])).cls] += 1
@@ -101,6 +108,7 @@ func _run() -> void:
 	var avg: float = total_ms / maxf(1.0, total_ticks)
 	print("Simulation: %.3f ms per tick on average, worst %.2f ms (budget %.1f ms), %.0fx real time" % [
 		avg, worst_tick, TICK_BUDGET_MS, (DT * 1000.0) / maxf(0.001, avg)])
+	print("Engine shots: catapult %d  ballista %d  ram %d   trees felled %d" % [shots[0], shots[1], shots[2], felled])
 	print("Ticks over budget: %d of %d" % [over_budget, total_ticks])
 	print("Stuck bots: %d" % total_stuck)
 	var failed: bool = total_stuck > 0 or worst_tick > TICK_BUDGET_MS * 4.0

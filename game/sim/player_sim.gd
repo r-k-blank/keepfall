@@ -62,6 +62,7 @@ var pending_fall_damage: int = 0
 var carrying: int = -1             ## team index of the carried flag, -1 none
 var spike_timer: float = 0.0       ## time until spikes may hurt again
 var in_spikes: bool = false
+var machine: int = -1              ## id of the siege engine this player crews
 var reveal_timer: float = 0.0      ## an Archer who just shot or was hit is visible in the leaves
 
 # combat
@@ -171,6 +172,7 @@ func spawn_as(new_cls: int, at: Vector2) -> void:
 	carrying = -1
 	spike_timer = 0.0
 	in_spikes = false
+	machine = -1
 	reveal_timer = 0.0
 	attack = 0
 	attack_t = 0.0
@@ -204,8 +206,7 @@ func speed_factor() -> float:
 	return f
 
 
-func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
-	prev_pos = pos
+func tick_timers(dt: float) -> void:
 	tool_timer = maxf(0.0, tool_timer - dt)
 	swing_timer = maxf(0.0, swing_timer - dt)
 	drop_timer = maxf(0.0, drop_timer - dt)
@@ -216,6 +217,11 @@ func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
 	stun = maxf(0.0, stun - dt)
 	reveal_timer = maxf(0.0, reveal_timer - dt)
 	spike_timer = maxf(0.0, spike_timer - dt)
+
+
+func step_motion(intent: KFIntent, dt: float, world: KFWorldGrid) -> void:
+	prev_pos = pos
+	tick_timers(dt)
 	if not alive:
 		return
 	if intent.select_slot >= 0 and intent.select_slot < hotbar.size():

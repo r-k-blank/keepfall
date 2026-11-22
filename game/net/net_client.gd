@@ -99,7 +99,7 @@ func step(dt: float, intent: KFIntent) -> void:
 	(multiplayer as SceneMultiplayer).send_bytes(KFNetCodec.encode_intents(recent, seqs), 1,
 		MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED, 1)
 	var me: KFPlayerSim = session.player_by_id(player_id)
-	if me != null and me.alive:
+	if me != null and me.alive and me.machine < 0:
 		me.step_motion(intent, dt, session.world)
 		session.mode.constrain(me)
 	for chunk: KFFallingChunk in session.chunks:
@@ -144,7 +144,7 @@ func _apply_snapshot(bytes: PackedByteArray) -> void:
 	var acked: int = int(info["last_seq"])
 	while not _pending.is_empty() and int(_pending[0]["seq"]) <= acked:
 		_pending.pop_front()
-	if me == null or not me.alive:
+	if me == null or not me.alive or me.machine >= 0:
 		return
 	for entry: Dictionary in _pending:
 		me.step_motion(entry["intent"], 1.0 / Engine.physics_ticks_per_second, session.world)

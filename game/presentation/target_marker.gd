@@ -22,12 +22,18 @@ func sync(p: KFPlayerSim, delta: float) -> void:
 func _draw() -> void:
 	if _player == null or not _player.alive:
 		return
+	if _player.machine >= 0:
+		_draw_engine_arc()
+		return
 	if _player.cls == KFClasses.ARCHER and _player.charging and _player.aim_manual:
 		_draw_arc()
 		return
 	if not _player.aim_active:
 		return
 	var item: int = _player.current_item()
+	if KFItems.is_machine(item):
+		_draw_footprint(KFItems.machine_kind(item))
+		return
 	if KFItems.is_blueprint(item):
 		_draw_ghost(KFItems.blueprint_index(item))
 		return
@@ -60,6 +66,37 @@ func _draw_ghost(index: int) -> void:
 		draw_rect(r.grow(-0.5), edge, false, 1.0)
 		if KFBlocks.door_team(e.z) >= 0:
 			draw_rect(Rect2(e.x * t + 2, e.y * t + 3, t - 4, 2), KFTeams.COLORS[_player.team] * Color(1, 1, 1, 0.8))
+
+
+func _draw_footprint(kind: int) -> void:
+	var t: float = KFBlocks.TILE
+	var r: Rect2 = Rect2(_player.aim_cell.x * t, (_player.aim_cell.y - 1) * t, KFMachine.CELLS[kind] * t, t * 2.0)
+	var valid: bool = _player.aim_valid
+	draw_rect(r, Color(0.55, 0.85, 1.0, 0.28) if valid else Color(1.0, 0.4, 0.35, 0.28))
+	draw_rect(r.grow(-0.5), Color(0.7, 0.92, 1.0, 0.8) if valid else Color(1.0, 0.45, 0.4, 0.85), false, 1.0)
+
+
+## Where a catapult or ballista shot would land at the current wind-up.
+func _draw_engine_arc() -> void:
+	var m: KFMachine = session.machine_by_id(_player.machine) if session != null else null
+	if m == null or m.kind == KFMachine.Kind.RAM or m.reload > 0.0:
+		return
+	var dir: Vector2 = m.aim
+	if m.kind == KFMachine.Kind.CATAPULT:
+		dir = Vector2(m.facing * maxf(0.2, absf(dir.x)), minf(dir.y, -0.1)).normalized()
+	var vel: Vector2 = dir * (m.shot_speed() if m.charge > 0.0 else (KFMachine.BOULDER_SPEED.y if m.kind == KFMachine.Kind.CATAPULT else KFMachine.BOLT_SPEED.y))
+	var pos: Vector2 = m.muzzle()
+	var gravity: float = KFMachine.projectile_gravity(m.kind)
+	var dt: float = 1.0 / 60.0
+	for i: int in 140:
+		vel.y += gravity * dt
+		pos += vel * dt
+		var cell: Vector2i = KFWorldGrid.cell_at(pos)
+		if KFBlocks.blocks_team(session.world.get_block(cell.x, cell.y), _player.team):
+			draw_rect(Rect2(pos.round() - Vector2(2, 2), Vector2(5, 5)), Color(1.0, 0.85, 0.35, 0.8), false, 1.0)
+			break
+		if i % 5 == 4:
+			draw_rect(Rect2(pos.round(), Vector2(1, 1)), Color(1, 1, 1, 0.8 if m.charge > 0.0 else 0.35))
 
 
 func _draw_arc() -> void:

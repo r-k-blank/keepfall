@@ -9,6 +9,7 @@ var touch: KFTouchControls
 var overlay: KFOverlay
 var ui_scale: int = 3
 var touch_enabled: bool = false
+var _last_selected: int = -1
 
 
 func setup(pixel_view: KFPixelViewport, terrain_texture: Texture2D, with_touch: bool) -> void:
@@ -31,6 +32,7 @@ func setup(pixel_view: KFPixelViewport, terrain_texture: Texture2D, with_touch: 
 	overlay = KFOverlay.new()
 	overlay.router = touch.router
 	root.add_child(overlay)
+	hotbar.page_pressed.connect(touch.router.next_page)
 	pixel_view.scale_changed.connect(_on_scale_changed)
 	_on_scale_changed(pixel_view.pixel_scale)
 
@@ -48,10 +50,21 @@ func sync(player: KFPlayerSim, session: KFSession, gameplay: bool) -> void:
 	overlay.player = player
 	overlay.session = session
 	var r: KFTouchRouter = touch.router
-	r.slot_count = player.hotbar.size()
-	r.hotbar_visible = gameplay and player.hotbar.size() > 1
-	r.has_secondary = gameplay
-	r.has_special = gameplay
+	var crewed: KFMachine = session.machine_by_id(player.machine) if player.machine >= 0 else null
+	touch.crewed_kind = crewed.kind if crewed != null else -1
+	r.page_count = KFHotbar.page_count(player.hotbar.size())
+	if player.selected != _last_selected:
+		_last_selected = player.selected
+		r.page = player.selected / KFHotbar.PAGE
+	r.page = clampi(r.page, 0, r.page_count - 1)
+	hotbar.page = r.page
+	r.slot_count = KFHotbar.slots_on(player.hotbar.size(), r.page)
+	r.hotbar_visible = gameplay and player.hotbar.size() > 1 and crewed == null
+	r.has_secondary = gameplay and crewed == null
+	r.has_special = gameplay and crewed == null
+	r.has_interact = gameplay and (crewed != null or (player.alive and player.carrying < 0 and session.machine_near(player) != null))
+	hud.crewed = crewed
+	hud.near_engine = session.machine_near(player) if crewed == null and player.alive else null
 	hotbar.queue_redraw()
 
 

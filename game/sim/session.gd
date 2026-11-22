@@ -40,6 +40,10 @@ var temp_blocks: Array[Dictionary] = []
 var team_stash: Array[Dictionary] = [{}, {}]
 var falling_trees: Array[Dictionary] = []
 var lit_kegs: Array[Dictionary] = []
+var machines: Array[KFMachine] = []
+var _next_machine_id: int = 1
+var _batching: bool = false
+var _batch: Array[Vector2i] = []
 var events: Array[Dictionary] = []
 var spawn: Vector2 = Vector2.ZERO
 var seed_text: String = ""
@@ -168,6 +172,10 @@ func step(dt: float, intents: Array[KFIntent]) -> void:
 		if intent.respawn_request:
 			kill(p, null)
 			continue
+		if p.machine >= 0 or intent.interact:
+			_step_crew(p, intent, dt)
+			if p.machine >= 0:
+				continue
 		p.step_motion(intent, dt, world)
 		if mode != null:
 			mode.constrain(p)
@@ -182,6 +190,7 @@ func step(dt: float, intents: Array[KFIntent]) -> void:
 			var amount: int = p.pending_fall_damage
 			p.pending_fall_damage = 0
 			hit_player(p, amount, null, Vector2.ZERO, 0.0, false)
+	_step_machines(dt)
 	_step_projectiles(dt)
 	_step_chunks(dt)
 	_step_temp_blocks(dt)
@@ -240,6 +249,7 @@ func kill(target: KFPlayerSim, killer: KFPlayerSim) -> void:
 	target.place_queue.clear()
 	target.blueprint_job.clear()
 	target.aim_active = false
+	_leave_machine(target)
 	if mode != null and target.carrying >= 0:
 		mode.drop_flag(target)
 	if mode != null:
@@ -355,6 +365,9 @@ func _step_falling_trees(dt: float) -> void:
 		for o: KFPlayerSim in players:
 			if o.alive and o != by and lane.intersects(o.rect()):
 				hit_player(o, clampi(1 + int(tree["height"]) / 3, 2, 6), by, Vector2(dir, -0.2), 150.0, false)
+		for m: KFMachine in machines.duplicate():
+			if lane.intersects(m.rect()):
+				damage_machine(m, 6, by)
 		events.append({"type": "tree_landed", "pos": foot + Vector2(dir * length * 0.5, 4.0), "length": length, "dir": dir})
 	falling_trees = remaining
 
@@ -368,6 +381,7 @@ func spawn_projectile(kind: int, owner: KFPlayerSim, at: Vector2, velocity: Vect
 	proj.owner_id = owner.id
 	proj.team = owner.team
 	proj.pos = at
+	proj.origin = at
 	proj.vel = velocity
 	proj.damage = damage
 	proj.angle = velocity.angle()
@@ -387,11 +401,21 @@ func _step_projectiles(dt: float) -> void:
 			if proj.fuse <= 0.0:
 				KFCombat.explode(self, proj)
 				proj.alive = false
+		elif proj.kind == KFProjectile.Kind.BOULDER:
+			if hit_block or _path_hits_enemy(proj, before):
+				KFCombat.explode_at(self, proj.pos, player_by_id(proj.owner_id), KFMachine.BOULDER_RADIUS,
+					KFMachine.BOULDER_BLOCK_DAMAGE, KFMachine.BOULDER_PLAYER_DAMAGE, KFMachine.BOULDER_KNOCK, "impact")
+				proj.alive = false
 		else:
 			if proj.kind == KFProjectile.Kind.ARROW and (not proj.stuck or hit_block):
 				_arrow_vs_players(proj, before)
+			elif proj.kind == KFProjectile.Kind.BOLT and not proj.stuck:
+				_bolt_vs_players(proj, before)
 			if proj.alive and hit_block:
-				if proj.kind == KFProjectile.Kind.ROPE_ARROW:
+				if proj.kind == KFProjectile.Kind.BOLT:
+					damage_block(proj.stuck_cell, KFMachine.BOLT_BLOCK_DAMAGE, player_by_id(proj.owner_id))
+					events.append({"type": "arrow_stuck", "pos": proj.pos, "cell": proj.stuck_cell})
+				elif proj.kind == KFProjectile.Kind.ROPE_ARROW:
 					spawn_rope(KFWorldGrid.cell_at(proj.pos))
 					proj.alive = false
 				else:
@@ -407,6 +431,42 @@ func _step_projectiles(dt: float) -> void:
 	projectiles = remaining
 
 
+## A boulder bursts on the first enemy or enemy engine in its way.
+func _path_hits_enemy(proj: KFProjectile, from: Vector2) -> bool:
+	var samples: int = maxi(1, ceili(from.distance_to(proj.pos) / 3.0))
+	for k: int in range(1, samples + 1):
+		var point: Vector2 = from.lerp(proj.pos, float(k) / samples)
+		for o: KFPlayerSim in players:
+			if o.alive and o.team != proj.team and o.rect().grow(2.0).has_point(point):
+				proj.pos = point
+				return true
+		for m: KFMachine in machines:
+			if m.team != proj.team and m.rect().grow(1.0).has_point(point):
+				proj.pos = point
+				return true
+	return false
+
+
+## Bolts go through several bodies before they are spent.
+func _bolt_vs_players(proj: KFProjectile, from: Vector2) -> void:
+	var samples: int = maxi(1, ceili(from.distance_to(proj.pos) / 2.0))
+	for k: int in range(1, samples + 1):
+		var point: Vector2 = from.lerp(proj.pos, float(k) / samples)
+		for m: KFMachine in machines:
+			if m.team != proj.team and m.rect().has_point(point):
+				damage_machine(m, KFMachine.BOLT_BLOCK_DAMAGE, player_by_id(proj.owner_id))
+				proj.alive = false
+				return
+		for o: KFPlayerSim in players:
+			if not o.alive or o.team == proj.team or proj.hit_ids.has(o.id) or not o.rect().grow(1.0).has_point(point):
+				continue
+			proj.hit_ids.append(o.id)
+			hit_player(o, KFMachine.BOLT_DAMAGE, player_by_id(proj.owner_id), Vector2(signf(proj.vel.x), -0.2), KFMachine.BOLT_KNOCK)
+			if proj.hit_ids.size() >= KFMachine.BOLT_PIERCE:
+				proj.alive = false
+				return
+
+
 func _arrow_vs_players(proj: KFProjectile, from: Vector2) -> void:
 	var dist: float = from.distance_to(proj.pos)
 	var samples: int = maxi(1, ceili(dist / 2.0))
@@ -417,9 +477,216 @@ func _arrow_vs_players(proj: KFProjectile, from: Vector2) -> void:
 				continue
 			if o.rect().grow(1.0).has_point(point):
 				var dir: Vector2 = proj.vel.normalized() if proj.vel.length() > 1.0 else Vector2(signf(o.pos.x - from.x), 0.0)
-				hit_player(o, proj.damage, player_by_id(proj.owner_id), dir, KFCombat.ARROW_KNOCK)
+				var amount: int = proj.damage
+				if proj.origin.distance_to(proj.pos) > KFCombat.ARROW_FAR:
+					amount = maxi(1, amount - 1)
+				hit_player(o, amount, player_by_id(proj.owner_id), dir, KFCombat.ARROW_KNOCK)
 				proj.alive = false
 				return
+
+
+# ------------------------------------------------------------------ siege engines
+func machine_by_id(mid: int) -> KFMachine:
+	for m: KFMachine in machines:
+		if m.id == mid:
+			return m
+	return null
+
+
+func machine_count(team: int) -> int:
+	var n: int = 0
+	for m: KFMachine in machines:
+		n += 1 if m.team == team else 0
+	return n
+
+
+func spawn_machine(kind: int, team: int, at: Vector2, face: int) -> KFMachine:
+	var m: KFMachine = KFMachine.new()
+	m.setup(_next_machine_id, kind, team, at, face)
+	_next_machine_id += 1
+	machines.append(m)
+	events.append({"type": "machine_built", "pos": at + Vector2(0, -8), "kind": kind, "team": team})
+	return m
+
+
+## Engines need level ground `CELLS` wide with two free rows, out of protected
+## zones, within reach and affordable.
+func can_place_machine(p: KFPlayerSim, kind: int, cell: Vector2i) -> bool:
+	if machine_count(p.team) >= KFMachine.MAX_PER_TEAM or not p.can_afford(KFMachine.COSTS[kind]):
+		return false
+	if KFWorldGrid.cell_center(cell).distance_to(p.chest()) > BUILD_REACH:
+		return false
+	for x: int in range(cell.x, cell.x + KFMachine.CELLS[kind]):
+		if not KFBlocks.blocks_team(world.get_block(x, cell.y + 1), p.team):
+			return false
+		for y: int in [cell.y, cell.y - 1]:
+			if KFBlocks.blocks_team(world.get_block(x, y), p.team) or not world.in_bounds(x, y):
+				return false
+			if mode != null and not mode.can_build(Vector2i(x, y), p.team):
+				return false
+	var spot: Rect2 = Rect2(cell.x * KFBlocks.TILE, (cell.y - 1) * KFBlocks.TILE, KFMachine.CELLS[kind] * KFBlocks.TILE, 16.0)
+	for m: KFMachine in machines:
+		if m.rect().intersects(spot):
+			return false
+	return true
+
+
+## Left cell of the footprint for an engine centred on `cell`, set on the ground.
+func machine_origin(kind: int, cell: Vector2i) -> Vector2i:
+	var x0: int = cell.x - KFMachine.CELLS[kind] / 2
+	var y: int = cell.y
+	for i: int in 8:
+		if KFBlocks.is_solid(world.get_block(cell.x, y + 1)):
+			break
+		y += 1
+	return Vector2i(x0, y)
+
+
+func place_machine(p: KFPlayerSim, kind: int, cell: Vector2i) -> KFMachine:
+	if not can_place_machine(p, kind, cell):
+		return null
+	p.pay(KFMachine.COSTS[kind])
+	p.action_serial += 1
+	p.swing_timer = SWING_TIME
+	var at: Vector2 = Vector2((cell.x + KFMachine.CELLS[kind] * 0.5) * KFBlocks.TILE, (cell.y + 1) * KFBlocks.TILE)
+	return spawn_machine(kind, p.team, at, p.facing)
+
+
+## The own engine a player could crew from where they stand, or null.
+func machine_near(p: KFPlayerSim) -> KFMachine:
+	var best: KFMachine = null
+	var best_d: float = KFMachine.MOUNT_RANGE
+	for m: KFMachine in machines:
+		if m.team != p.team or (m.crew >= 0 and m.crew != p.id):
+			continue
+		var d: float = m.pos.distance_to(p.pos)
+		if d < best_d:
+			best = m
+			best_d = d
+	return best
+
+
+func _leave_machine(p: KFPlayerSim) -> void:
+	if p.machine < 0:
+		return
+	var m: KFMachine = machine_by_id(p.machine)
+	if m != null and m.crew == p.id:
+		m.crew = -1
+		m.charge = 0.0
+	p.machine = -1
+	p.vel = Vector2.ZERO
+
+
+## Takes or leaves the crew seat and drives the engine while seated.
+func _step_crew(p: KFPlayerSim, intent: KFIntent, dt: float) -> void:
+	var m: KFMachine = machine_by_id(p.machine) if p.machine >= 0 else null
+	if p.machine < 0:
+		m = machine_near(p)
+		if m == null or p.carrying >= 0 or p.stun > 0.0:
+			return
+		m.crew = p.id
+		p.machine = m.id
+		p.charging = false
+		p.shielding = false
+		p.climbing = false
+		p.attack = KFCombat.Attack.NONE
+		p.blueprint_job.clear()
+		events.append({"type": "crewed", "id": p.id, "pos": m.pos})
+		return
+	if m == null or m.crew != p.id or intent.interact or intent.jump_pressed or p.stun > 0.25:
+		_leave_machine(p)
+		return
+	p.prev_pos = p.pos
+	p.tick_timers(dt)
+	p.prev_use = intent.use_held
+	p.aim_active = false
+	p.aim_manual = intent.aim.length() > 0.3 and (intent.aim - intent.move).length() > 0.01
+	if p.aim_manual:
+		p.aim_dir = intent.aim.normalized()
+	if m.operate(intent, p.aim_dir if p.aim_manual else Vector2.ZERO, dt):
+		_fire_machine(m, p)
+	p.charge = m.charge
+	p.facing = m.facing
+	p.grounded = true
+	p.vel = m.vel
+	p.pos = m.seat()
+
+
+func _fire_machine(m: KFMachine, p: KFPlayerSim) -> void:
+	if mode != null and not mode.combat_allowed():
+		m.charge = 0.0
+		return
+	var dir: Vector2 = m.aim
+	match m.kind:
+		KFMachine.Kind.CATAPULT:
+			# an engine never throws at its own feet
+			dir = Vector2(m.facing * maxf(0.2, absf(dir.x)), minf(dir.y, -0.1)).normalized()
+			spawn_projectile(KFProjectile.Kind.BOULDER, p, m.muzzle(), dir * m.shot_speed(), KFMachine.BOULDER_PLAYER_DAMAGE)
+		KFMachine.Kind.BALLISTA:
+			spawn_projectile(KFProjectile.Kind.BOLT, p, m.muzzle(), dir * m.shot_speed(), KFMachine.BOLT_DAMAGE)
+		KFMachine.Kind.RAM:
+			_ram_blow(m, p)
+	m.fired()
+	p.action_serial += 1
+	p.reveal_timer = REVEAL_TIME
+	events.append({"type": "machine_fired", "pos": m.pos + Vector2(0, -8), "kind": m.kind, "id": m.id})
+
+
+func _ram_blow(m: KFMachine, p: KFPlayerSim) -> void:
+	var x: float = m.pos.x + m.facing * (KFMachine.SIZES[m.kind].x * 0.5 + 2.0)
+	var head: Rect2 = Rect2(minf(x, x + m.facing * KFMachine.RAM_REACH), m.pos.y - 18.0, KFMachine.RAM_REACH, 18.0)
+	var column: int = floori(x / KFBlocks.TILE)
+	for step_x: int in 2:
+		var any: bool = false
+		for h: float in [3.0, 10.0, 17.0]:
+			var cell: Vector2i = Vector2i(column + step_x * m.facing, floori((m.pos.y - h) / KFBlocks.TILE))
+			var id: int = world.get_block(cell.x, cell.y)
+			if KFBlocks.is_breakable(id) and not KFBlocks.is_natural(id) and KFBlocks.door_team(id) != m.team:
+				damage_block(cell, KFMachine.RAM_BLOCK_DAMAGE, p)
+				any = true
+		if any:
+			break
+	for o: KFPlayerSim in players:
+		if o.alive and o.team != m.team and head.intersects(o.rect()):
+			hit_player(o, KFMachine.RAM_PLAYER_DAMAGE, p, Vector2(m.facing, -0.2), 210.0, false)
+	for other: KFMachine in machines:
+		if other.team != m.team and head.intersects(other.rect()):
+			damage_machine(other, KFMachine.RAM_BLOCK_DAMAGE, p)
+
+
+func damage_machine(m: KFMachine, amount: int, by: KFPlayerSim) -> void:
+	if mode != null and not mode.combat_allowed():
+		return
+	m.hp -= amount
+	m.hit_flash = 0.15
+	events.append({"type": "machine_hit", "pos": m.pos + Vector2(0, -8), "id": m.id})
+	if m.hp > 0:
+		return
+	var driver: KFPlayerSim = player_by_id(m.crew)
+	if driver != null:
+		_leave_machine(driver)
+	machines.erase(m)
+	if by != null:
+		by.earn({"wood": int(KFMachine.COSTS[m.kind]["wood"]) / 4})
+	events.append({"type": "machine_broken", "pos": m.pos + Vector2(0, -8), "kind": m.kind})
+
+
+func _step_machines(dt: float) -> void:
+	for m: KFMachine in machines.duplicate():
+		m.step(dt, world)
+		if mode != null and mode.phase == KFConquest.Phase.BUILD:
+			var limit: float = KFConquest.BARRIER_HALF + KFMachine.SIZES[m.kind].x * 0.5
+			if m.team == 0:
+				m.pos.x = minf(m.pos.x, mode.mid_x - limit)
+			else:
+				m.pos.x = maxf(m.pos.x, mode.mid_x + limit)
+		if m.pos.y > world.height * KFBlocks.TILE:
+			damage_machine(m, 999, null)
+	for p: KFPlayerSim in players:
+		if p.machine >= 0:
+			var seat_of: KFMachine = machine_by_id(p.machine)
+			if seat_of != null:
+				p.pos = seat_of.seat()
 
 
 # ------------------------------------------------------------------ temporary blocks
@@ -534,13 +801,36 @@ func remove_block(cell: Vector2i, by: KFPlayerSim = null) -> void:
 	var block: int = world.get_block(cell.x, cell.y)
 	if block == KFBlocks.AIR or not world.in_bounds(cell.x, cell.y):
 		return
-	if by != null:
-		by.earn(KFBlocks.drop(block))
+	var gain: Dictionary = KFBlocks.drop(block)
+	if by != null and not gain.is_empty():
+		by.earn(gain)
+		if block != KFBlocks.TRUNK:
+			events.append({"type": "gathered", "id": by.id, "gain": gain, "pos": KFWorldGrid.cell_center(cell)})
 	world.set_block(cell.x, cell.y, KFBlocks.AIR)
 	events.append({"type": "broken", "cell": cell, "block": block})
 	if block == KFBlocks.TRUNK:
 		_fell_tree(cell, by)
+	if _batching:
+		_batch.append(cell)
+		return
 	for lost: Array in structure.on_removed(cell):
+		_spawn_chunk(lost, by.id if by != null else -1)
+
+
+## Between begin_batch() and end_batch() removed blocks wait for one shared
+## support check (blasts remove dozens of blocks at once).
+func begin_batch() -> void:
+	_batching = true
+	_batch.clear()
+
+
+func end_batch(by: KFPlayerSim) -> void:
+	_batching = false
+	if _batch.is_empty():
+		return
+	var cells: Array[Vector2i] = _batch.duplicate()
+	_batch.clear()
+	for lost: Array in structure.on_removed_many(cells):
 		_spawn_chunk(lost, by.id if by != null else -1)
 
 
@@ -678,6 +968,19 @@ func _step_tool(player: KFPlayerSim, intent: KFIntent) -> void:
 			start_blueprint(player, index, origin)
 		player.prev_use_blueprint = intent.use_held
 		return
+	if KFItems.is_machine(item):
+		player.place_queue.clear()
+		var kind: int = KFItems.machine_kind(item)
+		var at: Vector2i = intent.target_cell if intent.has_target else \
+				Vector2i(floori(player.pos.x / KFBlocks.TILE) + player.facing * 3, floori((player.pos.y - 0.001) / KFBlocks.TILE))
+		var spot: Vector2i = machine_origin(kind, at)
+		player.aim_active = intent.has_target or intent.use_held
+		player.aim_cell = spot
+		player.aim_valid = can_place_machine(player, kind, spot)
+		if intent.use_held and not player.prev_use_blueprint:
+			place_machine(player, kind, spot)
+		player.prev_use_blueprint = intent.use_held
+		return
 	if item == KFItems.PICKAXE:
 		player.place_queue.clear()
 		var wants_aim: bool = intent.use_held or intent.has_target
@@ -740,6 +1043,8 @@ func _fell_tree(cut: Vector2i, by: KFPlayerSim) -> void:
 		seeds.append(Vector2i(cut.x, y))
 		y -= 1
 	var height: int = cells.size()
+	if by != null:
+		events.append({"type": "gathered", "id": by.id, "gain": {"wood": 3 * height}, "pos": KFWorldGrid.cell_center(cut)})
 	for leaf: Vector2i in _own_leaves(seeds, cut.x):
 		world.set_block(leaf.x, leaf.y, KFBlocks.AIR)
 		cells.append(Vector3i(leaf.x - cut.x, leaf.y - cut.y, KFBlocks.LEAVES))

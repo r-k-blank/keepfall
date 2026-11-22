@@ -46,7 +46,7 @@ static func blocked(world: KFWorldGrid, rect: Rect2, prev_bottom: float, skip_ro
 
 ## Moves a box and returns {pos, vel, grounded, hit_wall, hit_ceiling, stepped}.
 static func move(world: KFWorldGrid, pos: Vector2, vel: Vector2, size: Vector2, dt: float,
-		can_step: bool, skip_row: int, team: int = -1, leafy: bool = false) -> Dictionary:
+		can_step: bool, skip_row: int, team: int = -1, leafy: bool = false, step_height: int = STEP_HEIGHT) -> Dictionary:
 	var p: Vector2 = pos
 	var v: Vector2 = vel
 	var result: Dictionary = {"grounded": false, "hit_wall": false, "hit_ceiling": false, "stepped": false}
@@ -61,7 +61,7 @@ static func move(world: KFWorldGrid, pos: Vector2, vel: Vector2, size: Vector2, 
 				continue
 			var lifted_ok: bool = false
 			if can_step:
-				for up: int in range(1, STEP_HEIGHT + 1):
+				for up: int in range(1, step_height + 1):
 					var lifted: Vector2 = Vector2(cand.x, cand.y - up)
 					if not blocked(world, rect_at(lifted, size), INF, skip_row, team) \
 							and not blocked(world, rect_at(Vector2(p.x, p.y - up), size), INF, skip_row, team):

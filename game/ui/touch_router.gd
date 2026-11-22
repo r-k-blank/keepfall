@@ -5,22 +5,28 @@ extends RefCounted
 ## release, so a touch that starts on the UI can never act on the world.
 ## Pure logic in UI coordinates.
 
-enum Owner { NONE, JOYSTICK, ACTION, JUMP, HOTBAR, WORLD, SECONDARY, SPECIAL, BUTTON }
+enum Owner { NONE, JOYSTICK, ACTION, JUMP, HOTBAR, WORLD, SECONDARY, SPECIAL, BUTTON, INTERACT }
 
 const JOY_RADIUS: float = 18.0
 const ACTION_RADIUS: float = 20.0
 const JUMP_RADIUS: float = 14.0
 const SECONDARY_RADIUS: float = 14.0
 const SPECIAL_RADIUS: float = 11.0
+const INTERACT_RADIUS: float = 12.0
 const HIT_SLOP: float = 6.0
 ## Dragging this far from the action button's centre starts aiming.
 const AIM_DEADZONE: float = 7.0
 
 var ui_size: Vector2 = Vector2(427, 240)
 var slot_count: int = 5
+## Hotbar page shown (eight slots each, see KFHotbar).
+var page: int = 0
+var page_count: int = 1
 var hotbar_visible: bool = true
 var has_secondary: bool = true
 var has_special: bool = true
+## An own siege engine is in reach (or crewed): show the use button.
+var has_interact: bool = false
 ## Left-handed layout: the joystick goes right, the buttons go left.
 var mirrored: bool = false
 ## While modal (menus, results) only registered buttons respond.
@@ -40,6 +46,7 @@ var _pressed_button: Dictionary = {}
 var _clicked: Array[String] = []
 var _jump_pressed: bool = false
 var _special_pressed: bool = false
+var _interact_pressed: bool = false
 var _world_released: bool = false
 var _selected: int = -1
 
@@ -62,6 +69,10 @@ func secondary_center() -> Vector2:
 
 func special_center() -> Vector2:
 	return Vector2(_side(26.0), ui_size.y - 80.0)
+
+
+func interact_center() -> Vector2:
+	return Vector2(_side(64.0), ui_size.y - 90.0)
 
 
 func joystick_rest() -> Vector2:
@@ -94,7 +105,13 @@ func press(index: int, p: Vector2) -> int:
 		owner = Owner.NONE
 	elif slot >= 0:
 		owner = Owner.HOTBAR
-		_selected = slot
+		_selected = page * KFHotbar.PAGE + slot
+	elif hotbar_visible and page_count > 1 and KFHotbar.page_rect(ui_size, slot_count).grow(2.0).has_point(p):
+		owner = Owner.HOTBAR
+		next_page()
+	elif has_interact and p.distance_to(interact_center()) <= INTERACT_RADIUS + HIT_SLOP:
+		owner = Owner.INTERACT
+		_interact_pressed = true
 	elif p.distance_to(action_center()) <= ACTION_RADIUS + HIT_SLOP:
 		owner = Owner.ACTION
 		action_held = true
@@ -179,6 +196,16 @@ func take_jump_pressed() -> bool:
 func take_special_pressed() -> bool:
 	var value: bool = _special_pressed
 	_special_pressed = false
+	return value
+
+
+func next_page() -> void:
+	page = (page + 1) % maxi(1, page_count)
+
+
+func take_interact_pressed() -> bool:
+	var value: bool = _interact_pressed
+	_interact_pressed = false
 	return value
 
 

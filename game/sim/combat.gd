@@ -19,6 +19,8 @@ const BOW_STAGE_TIMES: Array[float] = [0.22, 0.65]
 const ARROW_SPEED: Array[float] = [150.0, 230.0, 300.0]
 const ARROW_DAMAGE: Array[int] = [1, 1, 2]
 const ARROW_KNOCK: float = 60.0
+## Arrows lose half their bite beyond this distance.
+const ARROW_FAR: float = 120.0
 const BOW_COOLDOWN: float = 0.2
 const MAX_DRAW: float = 1.2
 const AUTO_AIM_RANGE: float = 170.0
@@ -33,6 +35,8 @@ const ROPE_LIFE: float = 15.0
 const SCAFFOLD_LENGTH: int = 5
 const SCAFFOLD_LIFE: float = 20.0
 ## Damage to a tree trunk by attack kind: every class can chop.
+## Damage to a siege engine by attack kind.
+const WRECK: Dictionary = {Attack.SLASH: 2, Attack.POWER: 4, Attack.SPIN: 3, Attack.STAB: 1, Attack.PICK: 3}
 const CHOP: Dictionary = {Attack.SLASH: 1, Attack.POWER: 3, Attack.SPIN: 2, Attack.STAB: 1, Attack.PICK: 1}
 const REPAIR_INTERVAL: float = 0.3
 
@@ -94,7 +98,8 @@ static func start_attack(s: KFSession, p: KFPlayerSim, kind: int) -> void:
 static func try_pick_attack(s: KFSession, p: KFPlayerSim) -> bool:
 	if p.attack != Attack.NONE or p.cooldown > 0.0:
 		return p.attack == Attack.PICK
-	if enemy_in_box(s, p, _front_box(p, float(SPECS[Attack.PICK]["reach"]), false)) == null:
+	var front: Rect2 = _front_box(p, float(SPECS[Attack.PICK]["reach"]), false)
+	if enemy_in_box(s, p, front) == null and not engine_in_box(s, p, front):
 		return false
 	start_attack(s, p, Attack.PICK)
 	p.swing_timer = KFSession.SWING_TIME
@@ -106,6 +111,14 @@ static func enemy_in_box(s: KFSession, p: KFPlayerSim, box: Rect2) -> KFPlayerSi
 		if o != p and o.alive and o.team != p.team and box.intersects(o.rect()):
 			return o
 	return null
+
+
+## Whether an enemy siege engine stands in `box`.
+static func engine_in_box(s: KFSession, p: KFPlayerSim, box: Rect2) -> bool:
+	for m: KFMachine in s.machines:
+		if m.team != p.team and box.intersects(m.rect()):
+			return true
+	return false
 
 
 static func bow_stage(charge: float) -> int:
@@ -130,6 +143,19 @@ static func ballistic_dir(from: Vector2, to: Vector2, speed: float, gravity: flo
 	if disc < 0.0:
 		return Vector2(side, -1.0).normalized()
 	var theta: float = atan((v2 - sqrt(disc)) / (gravity * x))
+	return Vector2(cos(theta) * side, -sin(theta))
+
+
+## High-arc launch direction (catapults): over walls instead of into them.
+static func lob_dir(from: Vector2, to: Vector2, speed: float, gravity: float) -> Vector2:
+	var d: Vector2 = to - from
+	var side: float = 1.0 if d.x >= 0.0 else -1.0
+	var x: float = maxf(1.0, absf(d.x))
+	var v2: float = speed * speed
+	var disc: float = v2 * v2 - gravity * (gravity * x * x + 2.0 * -d.y * v2)
+	if disc < 0.0:
+		return Vector2(side, -1.0).normalized()
+	var theta: float = atan((v2 + sqrt(disc)) / (gravity * x))
 	return Vector2(cos(theta) * side, -sin(theta))
 
 
@@ -213,6 +239,14 @@ static func _builder(s: KFSession, p: KFPlayerSim, intent: KFIntent) -> void:
 	p.charging = false
 	if not intent.secondary_held or p.repair_timer > 0.0:
 		return
+	for m: KFMachine in s.machines:
+		if m.team == p.team and m.hp < KFMachine.MAX_HP[m.kind] and m.pos.distance_to(p.pos) < 30.0:
+			m.hp = mini(KFMachine.MAX_HP[m.kind], m.hp + 2)
+			p.repair_timer = REPAIR_INTERVAL
+			p.swing_timer = KFSession.SWING_TIME
+			p.action_serial += 1
+			s.events.append({"type": "repaired", "cell": KFWorldGrid.cell_at(m.pos - Vector2(0, 6))})
+			return
 	var cell: Vector2i = intent.target_cell if intent.has_target else _damaged_block_near(s, p)
 	if not s.world.in_bounds(cell.x, cell.y) or not KFBlocks.is_placed(s.world.get_block(cell.x, cell.y)):
 		return
@@ -293,6 +327,9 @@ static func _melee(s: KFSession, p: KFPlayerSim, spec: Dictionary) -> void:
 			if result == Hit.BLOCKED and p.attack == Attack.SLASH:
 				p.stun = 0.12
 				p.vel.x = -dir * 60.0
+	for m: KFMachine in s.machines.duplicate():
+		if m.team != p.team and box.intersects(m.rect()):
+			s.damage_machine(m, int(WRECK.get(p.attack, 1)), p)
 	var sides: Array[int] = [p.facing]
 	if both:
 		sides = [-1, 1]
@@ -387,10 +424,21 @@ static func explode(s: KFSession, b: KFProjectile) -> void:
 	explode_at(s, b.pos, s.player_by_id(b.owner_id), BOMB_RADIUS, BOMB_BLOCK_DAMAGE, BOMB_PLAYER_DAMAGE, BOMB_KNOCK)
 
 
+## Boulders hit hardest at the point of impact. The Throne shrugs off most of
+## any blast, so it must be broken up close or bombarded for long.
+static func _blast_damage(id: int, block_damage: int, distance: float, style: String) -> int:
+	if id == KFBlocks.THRONE:
+		return mini(block_damage, 2 if style == "impact" else 3)
+	if style == "impact":
+		return maxi(1, roundi(block_damage * (1.1 - 0.5 * distance)))
+	return block_damage
+
+
 ## A blast: wrecks buildings and trees and hurts everyone near (allies of the
 ## owner excepted). Kegs caught in it go off a moment later.
 static func explode_at(s: KFSession, center: Vector2, owner: KFPlayerSim, r: float, block_damage: int,
-		player_damage: int, knock: float) -> void:
+		player_damage: int, knock: float, style: String = "blast") -> void:
+	s.begin_batch()
 	var c0: Vector2i = KFWorldGrid.cell_at(center - Vector2(r, r))
 	var c1: Vector2i = KFWorldGrid.cell_at(center + Vector2(r, r))
 	for y: int in range(c0.y, c1.y + 1):
@@ -405,7 +453,8 @@ static func explode_at(s: KFSession, center: Vector2, owner: KFPlayerSim, r: flo
 				if id == KFBlocks.KEG:
 					s.light_keg(cell, owner, 0.25)
 				else:
-					s.damage_block(cell, block_damage, owner)
+					s.damage_block(cell, _blast_damage(id, block_damage, KFWorldGrid.cell_center(cell).distance_to(center) / r, style), owner)
+	s.end_batch(owner)
 	for o: KFPlayerSim in s.players:
 		if not o.alive:
 			continue
@@ -417,4 +466,9 @@ static func explode_at(s: KFSession, center: Vector2, owner: KFPlayerSim, r: flo
 			amount = maxi(1, amount / 2)
 		var dir: Vector2 = (o.chest() - center).normalized() if d > 0.5 else Vector2(0.0, -1.0)
 		s.hit_player(o, amount, owner, dir, knock, false)
-	s.events.append({"type": "explosion", "pos": center, "radius": r})
+	for m: KFMachine in s.machines.duplicate():
+		if owner != null and m.team == owner.team:
+			continue
+		if m.rect().grow(r * 0.7).has_point(center):
+			s.damage_machine(m, block_damage, owner)
+	s.events.append({"type": "explosion", "pos": center, "radius": r, "style": style})

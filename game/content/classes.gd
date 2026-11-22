@@ -23,8 +23,12 @@ static func hotbar(cls: int, team: int) -> Array[int]:
 			return [KFItems.SWORD, KFItems.BOMB]
 		ARCHER:
 			return [KFItems.BOW]
+	# Two pages of eight (KFHotbar.PAGE): blocks first, then plans and engines.
 	var bar: Array[int] = [KFItems.PICKAXE, KFBlocks.WOOD_BLOCK, KFBlocks.STONE_BLOCK, KFBlocks.PLATFORM,
-		KFBlocks.LADDER, KFBlocks.door_for(team)]
+		KFBlocks.LADDER, KFBlocks.door_for(team), KFBlocks.IRON_BLOCK, KFBlocks.spikes_for(team),
+		KFBlocks.TORCH, KFBlocks.KEG]
 	for i: int in KFBlueprints.COUNT:
 		bar.append(KFItems.blueprint_item(i))
+	for kind: int in KFMachine.COUNT:
+		bar.append(KFItems.machine_item(kind))
 	return bar

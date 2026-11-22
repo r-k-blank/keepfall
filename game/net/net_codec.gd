@@ -26,12 +26,13 @@ const F_SPECIAL: int = 16
 const F_TARGET: int = 32
 const F_BLUEPRINT: int = 64
 const F_RESPAWN: int = 128
+const F_INTERACT: int = 256
 
 ## Events that are replayed on clients for effects and the HUD.
 const EVENT_TYPES: PackedStringArray = ["dig_hit", "broken", "placed", "hurt", "blocked", "killed", "respawned",
 	"attack", "projectile", "arrow_stuck", "explosion", "rush", "rope", "scaffold", "flag_taken", "flag_dropped",
 	"flag_returned", "flag_captured", "phase", "match_end", "chunk_spawned", "chunk_shattered",
-	"tree_felled", "tree_landed", "keg_lit"]
+	"tree_felled", "tree_landed", "keg_lit", "machine_built", "machine_fired", "machine_hit", "machine_broken", "crewed", "gathered"]
 
 
 static func _buf(msg: int) -> StreamPeerBuffer:
@@ -158,7 +159,8 @@ static func _put_intent(b: StreamPeerBuffer, it: KFIntent) -> void:
 	if it.has_target: flags |= F_TARGET
 	if it.place_blueprint: flags |= F_BLUEPRINT
 	if it.respawn_request: flags |= F_RESPAWN
-	b.put_u8(flags)
+	if it.interact: flags |= F_INTERACT
+	b.put_u16(flags)
 	b.put_8(clampi(roundi(it.move.x * 100.0), -100, 100))
 	b.put_8(clampi(roundi(it.move.y * 100.0), -100, 100))
 	b.put_8(clampi(roundi(it.aim.x * 100.0), -100, 100))
@@ -177,7 +179,7 @@ static func _put_intent(b: StreamPeerBuffer, it: KFIntent) -> void:
 
 static func _get_intent(b: StreamPeerBuffer) -> KFIntent:
 	var it: KFIntent = KFIntent.new()
-	var flags: int = b.get_u8()
+	var flags: int = b.get_u16()
 	it.jump_pressed = flags & F_JUMP_PRESSED != 0
 	it.jump_held = flags & F_JUMP_HELD != 0
 	it.use_held = flags & F_USE != 0
@@ -186,6 +188,7 @@ static func _get_intent(b: StreamPeerBuffer) -> KFIntent:
 	it.has_target = flags & F_TARGET != 0
 	it.place_blueprint = flags & F_BLUEPRINT != 0
 	it.respawn_request = flags & F_RESPAWN != 0
+	it.interact = flags & F_INTERACT != 0
 	it.move = Vector2(b.get_8(), b.get_8()) / 100.0
 	it.aim = Vector2(b.get_8(), b.get_8()) / 100.0
 	it.target_cell = Vector2i(b.get_16(), b.get_16())
@@ -215,6 +218,9 @@ static func encode_snapshot(s: KFSession, last_seq: int) -> PackedByteArray:
 		b.put_float(proj.pos.y)
 		b.put_half(proj.angle)
 		b.put_half(proj.fuse)
+	b.put_u8(mini(s.machines.size(), 255))
+	for i: int in mini(s.machines.size(), 255):
+		_put_machine(b, s.machines[i])
 	for team: int in 2:
 		for key: String in STASH_KEYS:
 			b.put_u16(clampi(int(s.team_stash[team].get(key, 0)), 0, 65535))
@@ -262,6 +268,10 @@ static func apply_snapshot(s: KFSession, bytes: PackedByteArray) -> Dictionary:
 		alive[id] = true
 		list.append(proj)
 	s.projectiles = list
+	var engines: Array[KFMachine] = []
+	for i: int in b.get_u8():
+		engines.append(_get_machine(b, s))
+	s.machines = engines
 	for team: int in 2:
 		for key: String in STASH_KEYS:
 			s.team_stash[team][key] = b.get_u16()
@@ -277,6 +287,48 @@ static func apply_snapshot(s: KFSession, bytes: PackedByteArray) -> Dictionary:
 		m.flag_timer[t] = b.get_half()
 	s.tick = tick
 	return {"tick": tick, "last_seq": last_seq}
+
+
+static func _put_machine(b: StreamPeerBuffer, m: KFMachine) -> void:
+	b.put_u16(m.id)
+	b.put_u8(m.kind | (m.team << 4))
+	b.put_float(m.pos.x)
+	b.put_float(m.pos.y)
+	b.put_8(m.facing)
+	b.put_8(clampi(m.hp, -1, 127))
+	b.put_8(m.crew)
+	b.put_half(m.charge)
+	b.put_half(m.reload)
+	b.put_half(m.swing)
+	b.put_half(m.hit_flash)
+	b.put_half(m.roll)
+	b.put_8(roundi(m.aim.x * 100.0))
+	b.put_8(roundi(m.aim.y * 100.0))
+
+
+static func _get_machine(b: StreamPeerBuffer, s: KFSession) -> KFMachine:
+	var id: int = b.get_u16()
+	var m: KFMachine = s.machine_by_id(id)
+	if m == null:
+		m = KFMachine.new()
+		m.id = id
+	var info: int = b.get_u8()
+	m.kind = info & 15
+	m.team = info >> 4
+	m.prev_pos = m.pos
+	m.pos = Vector2(b.get_float(), b.get_float())
+	if m.prev_pos == Vector2.ZERO:
+		m.prev_pos = m.pos
+	m.facing = b.get_8()
+	m.hp = b.get_8()
+	m.crew = b.get_8()
+	m.charge = b.get_half()
+	m.reload = b.get_half()
+	m.swing = b.get_half()
+	m.hit_flash = b.get_half()
+	m.roll = b.get_half()
+	m.aim = Vector2(b.get_8(), b.get_8()) / 100.0
+	return m
 
 
 static func _put_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
@@ -326,6 +378,8 @@ static func _put_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
 	b.put_u8(p.wall_hops)
 	b.put_half(p.coyote)
 	b.put_half(p.jump_buffer)
+	b.put_16(p.machine)
+	b.put_half(p.reveal_timer)
 
 
 static func _get_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
@@ -378,6 +432,8 @@ static func _get_player(b: StreamPeerBuffer, p: KFPlayerSim) -> void:
 	p.wall_hops = b.get_u8()
 	p.coyote = b.get_half()
 	p.jump_buffer = b.get_half()
+	p.machine = b.get_16()
+	p.reveal_timer = b.get_half()
 
 
 # ------------------------------------------------------------------ deltas

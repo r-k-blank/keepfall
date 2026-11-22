@@ -62,6 +62,7 @@ func _ready() -> void:
 	add_child(ui)
 	ui.setup(pixel_view, load(TERRAIN_PATH), touch_enabled)
 	ui.hud.show_fps = OS.is_debug_build()
+	ui.hud.touch_ui = touch_enabled
 	ui.overlay.version = "V" + VERSION
 	ui.overlay.pressed.connect(_on_overlay)
 	input = KFInputRouter.new()
@@ -254,6 +255,7 @@ func _build_view() -> void:
 		world_view.fixed_focus = Vector2(int(_args["watch"]) * KFBlocks.TILE, ground * KFBlocks.TILE - 8.0)
 		world_view.camera.snap_to(world_view.fixed_focus)
 	world_view.effects.max_particles = 140 if low_quality else KFEffects.MAX_PARTICLES
+	world_view.ambient.density = 0.4 if low_quality else 1.0
 	ui.touch.cancel_all()
 	if not _args.has("record"):
 		ui.overlay.fade_in()
@@ -471,6 +473,7 @@ func _set_low_quality(on: bool) -> void:
 	ui.hud.redraw_rate = 10.0 if on else 20.0
 	if world_view != null:
 		world_view.effects.max_particles = 140 if on else KFEffects.MAX_PARTICLES
+		world_view.ambient.density = 0.4 if on else 1.0
 
 
 func _new_match_bookkeeping() -> void:

@@ -46,6 +46,17 @@ func _raise_castle() -> void:
 		for e: Vector3i in KFBlueprints.cells(index, origin, DEFENDERS, true):
 			w.set_block(e.x, e.y, e.z)
 	session.structure.recompute_all()
+	_place_engines()
+
+
+## The attackers bring a catapult and a ram, the defenders own a ballista.
+func _place_engines() -> void:
+	var t: float = KFBlocks.TILE
+	var red: int = attackers()
+	for spec: Array in [[KFMachine.Kind.CATAPULT, red, 23], [KFMachine.Kind.RAM, red, 33], [KFMachine.Kind.BALLISTA, DEFENDERS, 23]]:
+		var team: int = int(spec[1])
+		var column: int = int(spec[2]) if team == 0 else KFMapGen.mirror_x(int(spec[2]))
+		session.spawn_machine(int(spec[0]), team, Vector2(column * t + t * 0.5, ground * t), 1 if team == 0 else -1)
 
 
 func throne_hp() -> int:
