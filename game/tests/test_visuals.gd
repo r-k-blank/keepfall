@@ -72,3 +72,10 @@ func test_button_labels_fit_inside_their_buttons() -> void:
 			var w: int = KFPixelText.width_big(label) if r.size.y >= 16.0 else KFPixelText.width(label)
 			check(w + 4 <= r.size.x, "the %s label fits its button (%d of %d px)" % [id, w, int(r.size.x)])
 	overlay.free()
+
+
+func test_every_mood_has_music() -> void:
+	for track: String in ["music_menu", "music_build", "music_battle", "music_siege", "music_victory", "music_defeat"]:
+		var path: String = KFAudio.music_path(track)
+		check(ResourceLoader.exists(path), "%s plays %s" % [track, path])
+		check(path.begins_with(KFAudio.MUSIC_DIR), "%s uses the studio version" % track)

@@ -19,7 +19,7 @@ extends Node
 enum State { MENU, MATCH, SANDBOX, CLIENT }
 
 const DEFAULT_SEED: String = "KEEPFALL"
-const VERSION: String = "0.6.0"
+const VERSION: String = "0.6.1"
 const TERRAIN_PATH: String = "res://game/assets/generated/terrain.png"
 
 var state: int = State.MENU
@@ -579,7 +579,7 @@ func _music_for_state() -> String:
 			KFConquest.Phase.BUILD:
 				return "music_build"
 			KFConquest.Phase.WAR:
-				return "music_battle"
+				return "music_siege" if session.mode is KFSiege else "music_battle"
 			KFConquest.Phase.ENDED:
 				return ""
 	return "music_menu"

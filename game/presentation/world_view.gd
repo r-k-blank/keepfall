@@ -312,6 +312,11 @@ func _spawn_corpse(p: KFPlayerSim) -> void:
 	body.play("die")
 	var side: float = -1.0 if p.facing > 0 else 1.0
 	var ground: Vector2 = Vector2(p.pos.x + side * 5.0, p.pos.y)
+	# settle on the slope under the body instead of hanging in the air
+	for i: int in 40:
+		if session.world.is_solid(floori(ground.x / KFBlocks.TILE), floori(ground.y / KFBlocks.TILE)):
+			break
+		ground.y += 1.0
 	var tween: Tween = body.create_tween()
 	tween.tween_property(body, "position", ground, 0.35).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(body, "modulate:a", 0.0, 0.8).set_delay(1.1)

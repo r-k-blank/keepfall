@@ -15,6 +15,7 @@ const DIM: Color = Color(0.73, 0.68, 0.6)
 const GOLD: Color = Color(1.0, 0.84, 0.37)
 const BAD: Color = Color(0.92, 0.42, 0.38)
 const GOOD: Color = Color(0.6, 0.9, 0.55)
+const MUSIC_CREDIT: String = "MUSIC CREATED IN COLLABORATION WITH ELEVENLABS"
 const FLASH_TIME: float = 0.14
 const FADE_TIME: float = 0.35
 ## Menu modes: id, title, subtitle, icon.
@@ -437,6 +438,7 @@ func _draw_help() -> void:
 	for tip: String in tips:
 		_text_center(tip, Vector2(cx, y), DIM)
 		y += 8.0
+	_text_center(MUSIC_CREDIT, Vector2(cx, size.y - 36.0), Color(DIM, 0.75))
 
 
 func _draw_profile_panel(top: float) -> void:

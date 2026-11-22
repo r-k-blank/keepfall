@@ -5,6 +5,12 @@ extends Node
 ## simulation. A small pool of players keeps the cost fixed on phones.
 
 const DIR: String = "res://game/assets/generated/audio/"
+## Studio tracks; the code-composed ones in DIR are the fallback.
+const MUSIC_DIR: String = "res://game/assets/music/"
+## Track to use when a mood has none of its own.
+const MUSIC_FALLBACK: Dictionary = {"music_siege": "music_battle", "music_build": "music_menu"}
+const MUSIC_VOLUME: float = -5.0
+const MUSIC_FADE: float = 0.9
 const POOL: int = 14
 const HEAR_RANGE: float = 380.0
 const SETTINGS_PATH: String = "user://settings.cfg"
@@ -32,14 +38,28 @@ func _ready() -> void:
 		add_child(player)
 		_pool.append(player)
 	_music = AudioStreamPlayer.new()
-	_music.volume_db = -5.0
+	_music.volume_db = MUSIC_VOLUME
 	add_child(_music)
 	_load_settings()
+
+
+## Where a track lives: the studio version first, then the composed one, then
+## the closest other mood.
+static func music_path(track: String) -> String:
+	var studio: String = MUSIC_DIR + track + ".ogg"
+	if ResourceLoader.exists(studio):
+		return studio
+	var composed: String = DIR + track + ".ogg"
+	if ResourceLoader.exists(composed) or not MUSIC_FALLBACK.has(track):
+		return composed
+	return music_path(String(MUSIC_FALLBACK[track]))
 
 
 func _stream(sound: String) -> AudioStream:
 	if not _streams.has(sound):
 		var path: String = DIR + sound + (".ogg" if sound.begins_with("music_") else ".wav")
+		if sound.begins_with("music_"):
+			path = music_path(sound)
 		var stream: AudioStream = load(path) if ResourceLoader.exists(path) else null
 		if stream is AudioStreamOggVorbis:
 			(stream as AudioStreamOggVorbis).loop = not STINGERS.has(sound)
@@ -72,15 +92,31 @@ func play(sound: String, at: Vector2 = Vector2.INF, volume_db: float = 0.0, min_
 	player.play()
 
 
+## Cross-fades to `track` ("" = silence). Safe to call every frame.
 func play_music(track: String) -> void:
-	if track == _music_name and _music.playing == music_on:
+	var stream: AudioStream = _stream(track) if music_on and track != "" else null
+	if track == _music_name and _music.playing == (stream != null):
 		return
 	_music_name = track
-	_music.stop()
-	if not music_on or track == "":
+	_retire(_music)
+	_music = AudioStreamPlayer.new()
+	add_child(_music)
+	if stream == null:
 		return
-	_music.stream = _stream(track)
+	_music.stream = stream
+	_music.volume_db = -36.0
 	_music.play()
+	create_tween().tween_property(_music, "volume_db", MUSIC_VOLUME, MUSIC_FADE).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+
+
+## Lets a track die away, then removes its player.
+func _retire(player: AudioStreamPlayer) -> void:
+	if not player.playing:
+		player.queue_free()
+		return
+	var tween: Tween = create_tween()
+	tween.tween_property(player, "volume_db", -50.0, MUSIC_FADE)
+	tween.tween_callback(player.queue_free)
 
 
 func set_sound(on: bool) -> void:

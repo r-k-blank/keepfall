@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.1 — Muzică de studio (22.11.2026)
+
+- **Șase piese noi** generate cu ElevenLabs (v2.5) și masterizate de noi: meniu, construcție, bătălie, asediu, victorie, înfrângere. Bucle tăiate pe măsură, nivel egal, frecvențe potrivite pentru difuzorul telefonului.
+- **Siege are tema lui**, iar piesele trec lin una în alta.
+- Muzica sintetizată prin cod rămâne ca rezervă în proiect (nu intră în APK).
+- Personajele căzute se așază pe pantă în loc să pară suspendate.
+
 ## 0.6.0 — Lumea vie: păduri, mine, mașini de asediu, animații noi (22.11.2026)
 
 - **Hărți mult mai variate:**
