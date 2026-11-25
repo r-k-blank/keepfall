@@ -86,6 +86,19 @@ func setup_siege(seed_value: String, settings: Dictionary = {}) -> void:
 	spawn = mode.spawn_point(0)
 
 
+## Training: the course for one class, its dummies are added by KFMatch.
+func setup_training(cls: int) -> void:
+	world = KFWorldGrid.new()
+	var meta: Dictionary = KFMapGen.training(world, cls)
+	seed_text = meta["seed"]
+	biome = String(meta["biome"])
+	sky = String(meta["sky"])
+	_setup_structure()
+	mode = KFTraining.new()
+	mode.setup(self, meta, {"class": cls})
+	spawn = mode.spawn_point(0)
+
+
 ## Duel: a small arena, two sides, best of three rounds.
 func setup_duel(seed_value: String, settings: Dictionary = {}) -> void:
 	world = KFWorldGrid.new()
@@ -150,6 +163,8 @@ func player_by_id(pid: int) -> KFPlayerSim:
 func respawn_point(p: KFPlayerSim) -> Vector2:
 	if mode is KFDuel:
 		return mode.spawn_point(p.team)
+	if mode is KFTraining:
+		return (mode as KFTraining).dummy_spot(p) if p.team == 1 else (mode as KFTraining).checkpoint()
 	if mode != null:
 		var base: Vector2 = mode.spawn_point(p.team)
 		var lane: int = (p.id % 3) - 1

@@ -23,6 +23,9 @@ func setup(cfg: Dictionary) -> void:
 	config = cfg
 	session = KFSession.new()
 	var duel: bool = String(cfg.get("mode", "conquest")) == "duel"
+	if String(cfg.get("mode", "")) == "training":
+		_setup_training(int(cfg.get("human_class", KFClasses.KNIGHT)))
+		return
 	if duel:
 		session.setup_duel(String(cfg.get("seed", "DUEL")), {})
 	elif String(cfg.get("mode", "conquest")) == "siege":
@@ -65,6 +68,16 @@ func setup(cfg: Dictionary) -> void:
 				archers += 1
 			bots[bot_player.id] = bot
 			bot.setup(session, bot_player, difficulty, role)
+	session.spawn_all()
+
+
+## The learner and the training dummies; nobody thinks for the dummies.
+func _setup_training(cls: int) -> void:
+	session.setup_training(maxi(0, cls))
+	var me: KFPlayerSim = session.add_player(0, maxi(0, cls), "YOU", false)
+	human_id = me.id
+	session.add_player(1, KFClasses.KNIGHT, "DUMMY", true)
+	session.add_player(1, KFClasses.ARCHER if cls == KFClasses.KNIGHT else KFClasses.KNIGHT, "DUMMY", true)
 	session.spawn_all()
 
 

@@ -1,4 +1,20 @@
 extends KFTestCase
+
+
+func test_playtest_numbers_are_kept() -> void:
+	var p: KFProfile = KFProfile.new()
+	p.note_result("conquest", 412.0, 31.27, 22.04)
+	p.note_again()
+	p.note_result("siege", 300.0, 40.0, 30.0)
+	var copy: KFProfile = KFProfile.new()
+	copy.from_dict(JSON.parse_string(JSON.stringify(p.to_dict())))
+	eq(int(copy.test["results"]), 2, "results seen are counted")
+	eq(int(copy.test["again"]), 1, "and how often PLAY AGAIN followed")
+	eq(String(copy.test["last"]["mode"]), "siege", "the last match is remembered")
+	eq(float(copy.test["last"]["avg_fps"]), 40.0, "with its average frame rate")
+	var old: KFProfile = KFProfile.new()
+	old.from_dict({"xp": 10})
+	eq(old.test.size(), 0, "profiles from before the report still load")
 ## Offline progression: levels, titles, mastery, daily quests and saving.
 
 

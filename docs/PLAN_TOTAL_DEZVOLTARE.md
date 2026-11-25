@@ -9,7 +9,7 @@ Data: 19 noiembrie 2026. Status: **direcție confirmată**. Înlocuiește „Pia
   - Conquest 3v3 offline contra boților.
   - Knight, Archer, Builder, planuri și uși de echipă.
   - Laboratorul de simulare.
-- **Poarta Fazei 1 rămâne deschisă:** 10 testeri și 30 FPS pe J4+. Detalii în [CHANGELOG](../CHANGELOG.md).
+- **Poarta Fazei 1 rămâne deschisă:** 10 testeri și 30 FPS pe J4+. Detalii în [CHANGELOG](../CHANGELOG.md). Pentru ea există din v0.7.0 antrenamentul ghidat și raportul de test (FPS, telefon, câți au vrut încă un meci), trimis de testeri prin captură de ecran.
 - **Faza 1b e construită** (v0.3.0): multiplayer LAN cu gazdă autoritară, predicție, descoperire automată, plus server dedicat. Netestată încă între telefoane reale.
 - **Modurile Duel și Siege** (din §5, planificate pentru soft launch) sunt construite (v0.4.0), jucabile offline contra boților.
 - **Construit în avans, gratuit:**

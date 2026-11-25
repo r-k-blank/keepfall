@@ -7,7 +7,7 @@ extends Control
 
 signal pressed(id: String)
 
-enum Screen { NONE, MENU, DEAD, PAUSE, RESULTS, HELP }
+enum Screen { NONE, MENU, DEAD, PAUSE, RESULTS, HELP, REPORT }
 
 const UI_DIR: String = "res://game/assets/generated/ui/"
 const TEXT: Color = Color(0.98, 0.96, 0.9)
@@ -25,7 +25,7 @@ const MODES: Array = [
 	["duel", "DUEL 1V1", "BEST OF 3 ROUNDS", "mode_duel"],
 ]
 ## Buttons drawn in the green "go" style.
-const GO_BUTTONS: PackedStringArray = ["play", "resume", "again", "help_back"]
+const GO_BUTTONS: PackedStringArray = ["play", "resume", "again", "help_back", "report_back"]
 
 var screen: int = Screen.NONE
 var router: KFTouchRouter
@@ -43,6 +43,11 @@ var left_handed: bool = false
 var status: String = ""
 var profile: KFProfile
 var rewards: Dictionary = {}
+## The TRAINING button glows until the player has trained once.
+var suggest_training: bool = false
+var low_quality: bool = false
+## Lines for the TEST REPORT screen, filled by main.gd: [label, value].
+var report: Array = []
 var _address: LineEdit
 var _buttons: Dictionary = {}          # id -> Rect2
 var _labels: Dictionary = {}           # id -> String
@@ -156,8 +161,11 @@ func _layout() -> void:
 			_add("menu", Rect2(cx - 56, y + 46, 112, 17), "MAIN MENU")
 			_add("sound", Rect2(cx - 56, y + 69, 112, 14), "SOUND: " + ("ON" if sound_on else "OFF"))
 			_add("hand", Rect2(cx - 56, y + 86, 112, 14), "LEFT-HANDED: " + ("ON" if left_handed else "OFF"))
+			_add("quality", Rect2(cx - 56, y + 103, 112, 14), "GRAPHICS: " + ("LOW" if low_quality else "HIGH"))
 		Screen.HELP:
 			_add("help_back", Rect2(cx - 40, size.y - 26, 80, 18), "GOT IT")
+		Screen.REPORT:
+			_add("report_back", Rect2(cx - 40, size.y - 26, 80, 18), "BACK")
 		Screen.RESULTS:
 			_add("again", Rect2(cx - 106, size.y - 28, 102, 22), "PLAY AGAIN")
 			_add("menu", Rect2(cx + 4, size.y - 28, 102, 22), "MAIN MENU")
@@ -171,8 +179,9 @@ func _layout_menu(cx: float) -> void:
 	var y: float = size.y - 16.0
 	_add("help", Rect2(4, y, 62, 13), "HOW TO PLAY")
 	_add("sound", Rect2(size.x - 24, y, 20, 13), "")
+	_add("report", Rect2(size.x - 66, y, 39, 13), "REPORT")
 	var lan_x: float = cx - 108.0
-	_add("sandbox", Rect2(lan_x, y, 52, 13), "SANDBOX")
+	_add("training", Rect2(lan_x, y, 52, 13), "TRAINING", false)
 	_add("host", Rect2(lan_x + 55, y, 52, 13), "HOST LAN")
 	_add("join", Rect2(lan_x + 110, y, 52, 13), "JOIN LAN")
 	if _address != null and _address.visible:
@@ -196,7 +205,7 @@ func _class_row(cx: float, y: float) -> void:
 
 func _pause_rect() -> Rect2:
 	var cx: float = floorf(size.x * 0.5)
-	var h: float = 134.0
+	var h: float = 151.0
 	return Rect2(cx - 68, floorf((size.y - h) * 0.5), 136, h)
 
 
@@ -216,6 +225,8 @@ func _draw() -> void:
 			_draw_results()
 		Screen.HELP:
 			_draw_help()
+		Screen.REPORT:
+			_draw_report()
 	for id: String in _buttons:
 		_draw_button(id)
 	if _fade > 0.0:
@@ -278,6 +289,9 @@ func _draw_button(id: String) -> void:
 		var tex: Texture2D = _textures["icon_sound_on" if sound_on else "icon_sound_off"]
 		draw_texture(tex, Vector2(roundf(r.get_center().x - tex.get_width() * 0.5), KFUISkin.text_top(r, tex.get_height(), pressed_now)))
 		return
+	if id == "training" and suggest_training and screen == Screen.MENU:
+		var pulse: float = 0.5 + 0.5 * sin(_time * 5.0)
+		draw_rect(r.grow(1.0), Color(GOLD, 0.25 + 0.5 * pulse), false, 1.0)
 	if id == "pause":
 		var py: float = r.position.y + 3 + push
 		draw_rect(Rect2(r.position.x + 4, py, 2, 6), TEXT)
@@ -321,6 +335,12 @@ func _draw_results() -> void:
 	if session == null or session.mode == null:
 		return
 	var m: KFConquest = session.mode
+	if m is KFTraining:
+		var minutes: int = int((m as KFTraining).elapsed) / 60
+		var seconds: int = int((m as KFTraining).elapsed) % 60
+		KFPixelText.draw_big_centered(self, "TRAINING COMPLETE", Vector2(size.x * 0.5, 40), GOLD, 2, true)
+		_text_center("FINISHED IN %d:%02d. NOW TRY A REAL MATCH!" % [minutes, seconds], Vector2(size.x * 0.5, 64), TEXT)
+		return
 	var my_team: int = player.team if player != null else 0
 	var title: String = "DRAW"
 	var color: Color = TEXT
@@ -439,6 +459,25 @@ func _draw_help() -> void:
 		_text_center(tip, Vector2(cx, y), DIM)
 		y += 8.0
 	_text_center(MUSIC_CREDIT, Vector2(cx, size.y - 36.0), Color(DIM, 0.75))
+
+
+## Everything a playtester should send back, on one screen for a screenshot.
+func _draw_report() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.04, 0.08, 0.7))
+	var cx: float = floorf(size.x * 0.5)
+	KFUISkin.panel(self, Rect2(cx - 116, 3, 232, size.y - 6))
+	KFPixelText.draw_big_centered(self, "TEST REPORT", Vector2(cx, 10), GOLD, 2, true)
+	var y: float = 32.0
+	for line: Array in report:
+		var label: String = String(line[0])
+		if label == "":
+			y += 4.0
+			continue
+		KFPixelText.draw(self, label, Vector2(cx - 104, y), DIM)
+		var value: String = String(line[1])
+		KFPixelText.draw(self, value, Vector2(cx + 104 - KFPixelText.width(value), y), TEXT)
+		y += 8.0
+	_text_center("TAKE A SCREENSHOT AND SEND IT TO THE DEVELOPER", Vector2(cx, size.y - 38.0), GOLD)
 
 
 func _draw_profile_panel(top: float) -> void:

@@ -77,6 +77,11 @@ func consume(events: Array[Dictionary]) -> void:
 					_announce("DRAW ROUND", DIM, 2.2)
 				else:
 					_announce("YOU WIN THE ROUND!" if rw == my_team else "ROUND LOST", KFTeams.COLORS[rw].lightened(0.25), 2.2)
+			"lesson":
+				if String(e["id"]) == "done":
+					_announce("TRAINING COMPLETE!", GOLD, 3.0)
+				else:
+					_announce("WELL DONE!", Color(0.6, 0.95, 0.55), 1.4)
 			"round_start":
 				_announce("ROUND %d - FIGHT!" % int(e["round"]), TEXT, 1.6)
 
@@ -231,7 +236,71 @@ func _draw_engine_hint() -> void:
 	KFPixelText.draw(self, text, r.position + Vector2(6, 4), GOLD)
 
 
+## Lesson texts: id -> [keyboard and mouse, touch].
+const LESSONS: Dictionary = {
+	"move": ["WALK WITH A AND D TO THE MARKER", "DRAG THE JOYSTICK TO WALK TO THE MARKER"],
+	"jump": ["JUMP OVER THE ROCK WITH SPACE", "TAP THE ARROW BUTTON TO JUMP THE ROCK"],
+	"ladder": ["CLIMB THE LADDER: HOLD W", "CLIMB THE LADDER: PUSH THE JOYSTICK UP"],
+	"walljump": ["JUMP AT THE WALL, THEN JUMP AGAIN TO HOP UP", "JUMP AT THE WALL, THEN JUMP AGAIN TO HOP UP"],
+	"slash": ["CLICK TO SLASH THE DUMMY", "TAP THE BIG BUTTON TO SLASH THE DUMMY"],
+	"charge": ["HOLD CLICK, THEN RELEASE: A CHARGED SLASH BREAKS WOOD", "HOLD THE BIG BUTTON, RELEASE: A CHARGED SLASH BREAKS WOOD"],
+	"block": ["HOLD RIGHT CLICK TO RAISE YOUR SHIELD AND BLOCK ARROWS", "HOLD THE SHIELD BUTTON TO BLOCK ARROWS"],
+	"bomb": ["PRESS 2 FOR A BOMB, CLICK TO THROW IT AT THE GATE", "PICK THE BOMB BELOW, TAP THE BIG BUTTON TO THROW IT"],
+	"shoot": ["HOLD CLICK TO DRAW, AIM WITH THE MOUSE, RELEASE", "HOLD THE BIG BUTTON, DRAG TO AIM, RELEASE"],
+	"tree": ["ARCHERS CLIMB TREES: HOLD W AT THE TRUNK", "ARCHERS CLIMB TREES: JOYSTICK UP AT THE TRUNK"],
+	"rope": ["PRESS E FOR A ROPE ARROW, THEN CLIMB TO THE CLIFF TOP", "TAP THE SMALL TOP BUTTON FOR A ROPE ARROW, THEN CLIMB IT"],
+	"dagger": ["RIGHT CLICK STABS WITH YOUR DAGGER", "THE SECOND BUTTON STABS WITH YOUR DAGGER"],
+	"dig": ["HOLD CLICK ON THE DIRT TO DIG THROUGH IT", "TOUCH AND HOLD THE DIRT TO DIG THROUGH IT"],
+	"bridge": ["PICK A BLOCK WITH 2, CLICK OVER THE PIT TO BRIDGE IT", "PICK A BLOCK BELOW, TAP OVER THE PIT TO BRIDGE IT"],
+	"tower": ["TAB SHOWS PAGE 2. PICK THE TOWER PLAN, CLICK THE GROUND", "FLIP THE HOTBAR PAGE, PICK THE TOWER PLAN, TAP THE GROUND"],
+	"engine": ["PICK THE CATAPULT, PLACE IT, THEN PRESS R TO CREW IT", "PICK THE CATAPULT, PLACE IT, TAP THE HAND TO CREW IT"],
+	"fire": ["HOLD CLICK TO WIND UP, AIM AT THE WALL, RELEASE", "HOLD THE BIG BUTTON, DRAG TO AIM AT THE WALL, RELEASE"],
+	"finish": ["WELL DONE! WALK TO THE LAST MARKER (R LEAVES AN ENGINE)", "WELL DONE! WALK TO THE LAST MARKER"],
+}
+
+
+static func lesson_text(id: String, touch: bool) -> String:
+	var texts: Array = LESSONS.get(id, ["", ""])
+	return String(texts[1 if touch else 0])
+
+
+## Lesson card at the top and a bouncing marker over the goal.
+func _draw_training(m: KFTraining) -> void:
+	var cx: float = floorf(size.x * 0.5)
+	var lesson: Dictionary = m.current()
+	var text: String = lesson_text(String(lesson["id"]), touch_ui)
+	var title: String = "LESSON %d / %d" % [mini(m.lesson_index + 1, m.lessons.size()), m.lessons.size()]
+	if lesson.has("count"):
+		title += "   %d / %d" % [mini(m.progress, int(lesson["count"])), int(lesson["count"])]
+	var w: float = maxf(KFPixelText.width(text), KFPixelText.width_big(title)) + 16.0
+	var box: Rect2 = Rect2(roundf(cx - w * 0.5), 3, w, 23)
+	KFUISkin.plate(self, box)
+	KFPixelText.draw_big_centered(self, title, Vector2(cx, box.position.y + 3), GOLD)
+	KFPixelText.draw(self, text, Vector2(roundf(cx - KFPixelText.width(text) * 0.5), box.position.y + 14), TEXT)
+	if view_rect.size == Vector2.ZERO or m.phase == KFConquest.Phase.ENDED:
+		return
+	var at: Vector2 = (lesson["at"] as Vector2) - view_rect.position
+	var bob: float = roundf(sin(Time.get_ticks_msec() / 150.0) * 2.0)
+	if Rect2(Vector2(8, 30), size - Vector2(16, 40)).has_point(at):
+		var tip: Vector2 = (at + Vector2(0, -6 + bob)).round()
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -7), tip + Vector2(5, -7)]), Color(0.1, 0.08, 0.15))
+		draw_colored_polygon(PackedVector2Array([tip + Vector2(0, -1.5), tip + Vector2(-3.5, -6), tip + Vector2(3.5, -6)]), GOLD)
+		draw_rect(Rect2(tip + Vector2(-1, -13), Vector2(3, 7)), Color(0.1, 0.08, 0.15))
+		draw_rect(Rect2(tip + Vector2(0, -12), Vector2(1, 6)), GOLD)
+		return
+	var center: Vector2 = size * 0.5
+	var dir: Vector2 = (at - center).normalized()
+	var half: Vector2 = size * 0.5 - Vector2(14, 20)
+	var t: float = minf(absf(half.x / dir.x) if dir.x != 0.0 else INF, absf(half.y / dir.y) if dir.y != 0.0 else INF)
+	var spot: Vector2 = (center + dir * t).round()
+	var side: Vector2 = Vector2(-dir.y, dir.x) * 5.0
+	draw_colored_polygon(PackedVector2Array([spot + dir * 9.0, spot + side, spot - side]), GOLD)
+
+
 func _draw_score(m: KFConquest) -> void:
+	if m is KFTraining:
+		_draw_training(m as KFTraining)
+		return
 	var cx: float = size.x * 0.5
 	if m is KFSiege:
 		_draw_siege(m as KFSiege, cx)

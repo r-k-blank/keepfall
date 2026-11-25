@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0 — Gata pentru testeri (25.11.2026)
+
+- **Antrenament ghidat** (butonul TRAINING din meniu, pentru clasa aleasă):
+  - lecții comune: mers, săritură, scară, săritura de pe perete;
+  - Knight: tăietură pe manechin, lovitură încărcată prin lemn, blocarea săgeților, bombă pe poartă;
+  - Archer: tras la țintă, urcat în copac, frânghie pe stâncă, pumnal;
+  - Builder: săpat, pod peste groapă, turn din plan, catapultă care sparge un zid.
+  - Textele se schimbă după dispozitiv (tastatură sau ecran tactil), iar o săgeată arată ținta. Butonul TRAINING pulsează până îl termini o dată.
+- **Raport de test** (butonul REPORT din meniu): versiune, telefon, procesor, placă grafică, ecran, calitate, FPS mediu și cea mai slabă secundă din ultimul meci, meciuri, victorii, de câte ori s-a apăsat PLAY AGAIN și antrenamentele făcute. Testerul face o captură și ți-o trimite.
+- **Grafică: HIGH / LOW** în meniul de pauză (LOW: 30 FPS, mai puține particule și vreme).
+- Laboratorul măsoară cât de departe ajung purtătorii de steag.
+- **Teste:** 2267 de verificări.
+
 ## 0.6.1 — Muzică de studio (22.11.2026)
 
 - **Șase piese noi** generate cu ElevenLabs (v2.5) și masterizate de noi: meniu, construcție, bătălie, asediu, victorie, înfrângere. Bucle tăiate pe măsură, nivel egal, frecvențe potrivite pentru difuzorul telefonului.

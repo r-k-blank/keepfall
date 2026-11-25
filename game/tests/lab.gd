@@ -37,6 +37,7 @@ func _run() -> void:
 	var worst_tick: float = 0.0
 	var over_budget: int = 0
 	var shots: Array[int] = [0, 0, 0]
+	var runs: Array[float] = []          ## how far each flag run got (0 = enemy stand, 1 = home)
 	var felled: int = 0
 	var total_ms: float = 0.0
 	var total_ticks: int = 0
@@ -66,6 +67,12 @@ func _run() -> void:
 			for e: Dictionary in m.session.take_events():
 				if e["type"] == "flag_taken":
 					takes += 1
+				elif e["type"] == "flag_dropped" or e["type"] == "flag_captured":
+					var mode_now: KFConquest = m.session.mode
+					var t: int = int(e["team"])
+					var span: float = absf(mode_now.flag_home[1 - t].x - mode_now.flag_home[t].x)
+					var got: float = 1.0 if e["type"] == "flag_captured" else absf(mode_now.flag_pos[t].x - mode_now.flag_home[t].x) / maxf(1.0, span)
+					runs.append(got)
 				elif e["type"] == "machine_fired":
 					shots[int(e["kind"])] += 1
 				elif e["type"] == "tree_felled":
@@ -109,6 +116,13 @@ func _run() -> void:
 	print("Simulation: %.3f ms per tick on average, worst %.2f ms (budget %.1f ms), %.0fx real time" % [
 		avg, worst_tick, TICK_BUDGET_MS, (DT * 1000.0) / maxf(0.001, avg)])
 	print("Engine shots: catapult %d  ballista %d  ram %d   trees felled %d" % [shots[0], shots[1], shots[2], felled])
+	if not runs.is_empty():
+		var total: float = 0.0
+		for r: float in runs:
+			total += r
+		runs.sort()
+		print("Flag runs: %d, average progress %.0f%%, median %.0f%%, best %.0f%%" % [runs.size(), 100.0 * total / runs.size(),
+			100.0 * runs[runs.size() / 2], 100.0 * runs[-1]])
 	print("Ticks over budget: %d of %d" % [over_budget, total_ticks])
 	print("Stuck bots: %d" % total_stuck)
 	var failed: bool = total_stuck > 0 or worst_tick > TICK_BUDGET_MS * 4.0

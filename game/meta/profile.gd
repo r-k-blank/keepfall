@@ -34,6 +34,9 @@ var class_xp: Array[int] = [0, 0, 0]
 var quest_day: String = ""
 var quests: Array[Dictionary] = []
 var tips_seen: Dictionary = {}
+## Numbers for playtests (see the TEST REPORT screen): results seen, how
+## often PLAY AGAIN followed, and the frame rate of the last match.
+var test: Dictionary = {}
 
 
 static func xp_for_level(level_index: int) -> int:
@@ -163,7 +166,7 @@ func _quest_gain(id: String, result: Dictionary) -> int:
 
 func to_dict() -> Dictionary:
 	return {"xp": xp, "matches": matches, "wins": wins, "kills": kills, "deaths": deaths, "captures": captures,
-		"blocks": blocks, "class_xp": class_xp, "quest_day": quest_day, "quests": quests, "tips_seen": tips_seen}
+		"blocks": blocks, "class_xp": class_xp, "quest_day": quest_day, "quests": quests, "tips_seen": tips_seen, "test": test}
 
 
 func from_dict(d: Dictionary) -> void:
@@ -183,6 +186,8 @@ func from_dict(d: Dictionary) -> void:
 		if q is Dictionary:
 			quests.append(q)
 	tips_seen = d.get("tips_seen", {})
+	var t: Variant = d.get("test", {})
+	test = t if t is Dictionary else {}
 
 
 func save(path: String = SAVE_PATH) -> bool:
@@ -200,6 +205,17 @@ static func load_or_new(path: String = SAVE_PATH) -> KFProfile:
 		if data is Dictionary:
 			p.from_dict(data)
 	return p
+
+
+## A match ended and its results were shown, with its frame rate figures.
+func note_result(mode_name: String, seconds: float, avg_fps: float, low_fps: float) -> void:
+	test["results"] = int(test.get("results", 0)) + 1
+	test["last"] = {"mode": mode_name, "seconds": int(seconds), "avg_fps": snappedf(avg_fps, 0.1), "low_fps": snappedf(low_fps, 0.1)}
+
+
+## The player pressed PLAY AGAIN on a results screen.
+func note_again() -> void:
+	test["again"] = int(test.get("again", 0)) + 1
 
 
 static func today() -> String:

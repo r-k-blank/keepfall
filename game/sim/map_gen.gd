@@ -188,6 +188,78 @@ static func duel(world: KFWorldGrid, seed_text: String) -> Dictionary:
 	}
 
 
+# ------------------------------------------------------------------ training
+## The training course: a corridor of obstacles, then one section per class
+## (see KFTraining.lessons_for). Not mirrored.
+static func training(world: KFWorldGrid, cls: int) -> Dictionary:
+	var w: int = 130
+	var h: int = 40
+	var g: int = KFTraining.COURSE_GROUND
+	world.setup(w, h)
+	var tops: PackedInt32Array = PackedInt32Array()
+	tops.resize(w)
+	tops.fill(g)
+	for x: int in range(0, 3):
+		tops[x] = 4
+	for x: int in range(w - 3, w):
+		tops[x] = 4
+	for x: int in [18, 19]:
+		tops[x] = g - 2                          # jump over
+	for x: int in range(34, 41):
+		tops[x] = g - 7                          # plateau reached by a ladder
+	for x: int in [46, 47]:
+		tops[x] = g - 3                          # wall hop
+	match cls:
+		KFClasses.ARCHER:
+			for x: int in range(89, 100):
+				tops[x] = g - 9                  # cliff for the rope arrow
+		KFClasses.BUILDER:
+			for x: int in range(57, 61):
+				tops[x] = g - 5                  # mound to dig through
+			for x: int in range(66, 71):
+				tops[x] = g + 7                  # pit to bridge
+	for x: int in w:
+		world.surface[x] = tops[x]
+		for y: int in range(tops[x], h):
+			var block: int = KFBlocks.DIRT if y - tops[x] < 4 else KFBlocks.STONE
+			if y >= h - 2:
+				block = KFBlocks.BEDROCK
+			world.cells[y * w + x] = block
+			if y > tops[x]:
+				world.walls[y * w + x] = KFBlocks.Wall.DIRT if y - tops[x] < 4 else KFBlocks.Wall.STONE
+	for y: int in range(g - 7, g):
+		world.cells[y * w + 33] = KFBlocks.LADDER
+	match cls:
+		KFClasses.KNIGHT:
+			for y: int in range(g - 3, g):
+				world.cells[y * w + 64] = KFBlocks.WOOD_BLOCK
+			for y: int in range(g - 5, g):
+				for x: int in [79, 80, 81]:
+					world.cells[y * w + x] = KFBlocks.STONE
+			for y: int in range(g - 9, g - 3):
+				world.cells[y * w + 92] = KFBlocks.STONE
+			for y: int in range(g - 3, g):
+				world.cells[y * w + 92] = KFBlocks.DOOR_BLUE
+		KFClasses.ARCHER:
+			for c: Vector3i in KFTreeGen.build(KFTreeGen.Kind.OAK, KFWorldGen.Rng.new(7), 11):
+				var x: int = 75 + c.x
+				var y: int = g + c.y
+				if world.get_block(x, y) == KFBlocks.AIR or c.z == KFBlocks.TRUNK:
+					world.cells[y * w + x] = c.z
+		KFClasses.BUILDER:
+			for y: int in range(g - 5, g):
+				for x: int in [112, 113]:
+					world.cells[y * w + x] = KFBlocks.STONE_BLOCK
+	world.take_dirty()
+	var t: float = KFBlocks.TILE
+	return {
+		"seed": "TRAINING", "version": VERSION, "biome": "greenvale", "land": "training", "sky": "day",
+		"flags": [Vector2(-1000, -1000), Vector2(-1000, -1000)], "stands": [Vector2i(-100, -100), Vector2i(-100, -100)],
+		"spawns": [Vector2(5 * t + t * 0.5, g * t), Vector2(118 * t + t * 0.5, g * t)],
+		"mid_x": w * t * 0.5, "ground": g,
+	}
+
+
 # ------------------------------------------------------------------ mirrored writes
 static func _set_mirrored(world: KFWorldGrid, x: int, y: int, block: int) -> void:
 	if x < 0 or x >= WIDTH or y < 0 or y >= HEIGHT:

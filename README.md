@@ -4,7 +4,7 @@ Joc de asediu medieval 2D pentru telefon: construiești un castel bloc cu bloc, 
 
 **Planul complet:** [docs/PLAN_TOTAL_DEZVOLTARE.md](docs/PLAN_TOTAL_DEZVOLTARE.md). **Ce s-a schimbat:** [CHANGELOG.md](CHANGELOG.md).
 
-## Starea actuală: versiunea 0.6.1
+## Starea actuală: versiunea 0.7.0
 
 Trei moduri contra boților, pe care le alegi din meniu înainte de PLAY: **Conquest 3v3** (steaguri), **Siege** (distrugi Tronul unui castel gata construit) și **Duel 1v1** (doi Knight, 3 runde). În Conquest, tu și doi boți joci contra trei boți. Se poate juca și **cu prietenii în rețeaua locală**: unul apasă HOST LAN, ceilalți JOIN LAN, iar fiecare preia locul unui bot. Există sunet și muzică, nivel, titluri și misiuni zilnice.
 
@@ -23,6 +23,8 @@ Mai sunt uși de echipă (doar ai tăi trec), săritura de pe perete (urcă 3 bl
 - **Minele:** scările de sub capacele de scânduri duc la fier, cărbune, aur și cristale.
 - **Mașinile de asediu** (pagina a doua din bara Builderului): catapultă (40 lemn, 8 fier), balistă (25 lemn, 6 fier), berbec (35 lemn, 4 fier). Orice coechipier le folosește.
 - **Obiecte:** zid de fier, țepi, torțe, butoaie cu pulbere.
+
+**Pentru testeri:** butonul **TRAINING** te învață clasa aleasă în câteva minute; butonul **REPORT** arată un raport (telefon, FPS, câte meciuri și dacă ai vrut încă unul) de trimis prin captură de ecran.
 
 ## Cum încerci
 
